@@ -40,7 +40,10 @@ sudo bash aura-mainnet-kit/install.sh --uninstall
 
 ## On a Mac
 
-The Mac kit (aura-mainnet-mac-kit.zip) has the programs and one script:
+The Mac kit (aura-mainnet-mac-kit.zip, Apple Silicon M1 or newer, macOS 14+) has the programs
+and one script. The programs are not signed with an Apple Developer ID; the script removes
+macOS's download quarantine from them, and if macOS still warns, right-click the program in
+Finder and choose Open once.
 
 ```
 cd ~/Downloads/aura-mainnet-mac-kit
