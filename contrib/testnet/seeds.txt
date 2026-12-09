@@ -1,0 +1,2 @@
+# AURA testnet seed servers (one per line, port 17333).
+168.144.112.149

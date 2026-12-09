@@ -1,0 +1,28 @@
+{
+  "chain": "main",
+  "test_chain": false,
+  "genesis": "4af0d734bbc0de0d60ab3f2d7bba8a34f5d5858ac87687cb065e55174c06030e",
+  "subsidy_halving_interval": 875000,
+  "pow": {
+    "limit": "00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "algorithm": "randomx",
+    "target_spacing": 150,
+    "difficulty_retarget_interval": 2016,
+    "mindiff_blocks": "no"
+  },
+  "net": {
+    "default_port": 7333,
+    "magic": "a77572a1",
+    "dns_seeds": [
+    ]
+  },
+  "addresses": {
+    "bech32_hrp": "aura"
+  },
+  "devfund": {
+    "percent": 10,
+    "end_height": 875000,
+    "script_pubkey": "6a18415552412d44455646554e442d504c414345484f4c444552",
+    "placeholder": true
+  }
+}

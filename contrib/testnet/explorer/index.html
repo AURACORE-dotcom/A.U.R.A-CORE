@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AURA Testnet Explorer</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#f3f5f2; --surface:#ffffff; --ink:#15211d; --muted:#5a6a64; --line:#d9e0dc;
+  --accent:#0f6e5c; --warn:#b5521b; --accent-soft:#e2efe9;
+  --display:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1513;--surface:#152019;--ink:#e6eeea;--muted:#9aaba4;--line:#26332e;--accent:#4cc3a6;--warn:#f0955c;--accent-soft:#183329;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--body)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:980px;margin:0 auto;padding:22px 16px 56px;display:flex;flex-direction:column;gap:26px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.logo{font:700 22px/1 var(--display);letter-spacing:.06em;color:var(--ink)}
+.logo b{color:var(--accent)}
+.badge{font:600 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);border:1px solid var(--warn);border-radius:999px;padding:5px 9px}
+form.search{display:flex;gap:8px;flex:1 1 320px;max-width:520px}
+input{font:14px var(--mono);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;flex:1;min-width:0}
+button{font:600 14px var(--body);background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1{font:700 26px/1.2 var(--display);margin:0}
+h2{font:700 18px/1.3 var(--display);margin:0 0 10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.stat .v{font:600 20px/1.3 var(--mono);margin-top:2px;overflow-wrap:anywhere}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.mono{font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.num{text-align:right;font-family:var(--mono);white-space:nowrap}
+.muted{color:var(--muted)}
+.kv{display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:6px 14px}
+.kv div:nth-child(odd){color:var(--muted)}
+.pill{display:inline-block;font:600 11px var(--mono);padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.err{color:var(--warn)}
+.note{font-size:13px;color:var(--muted)}
+.faucet form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+@media (max-width:640px){.hide-sm{display:none}.kv{grid-template-columns:1fr}.kv div:nth-child(odd){margin-top:6px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="#/">AU<b>RA</b> explorer</a>
+    <span class="badge">Testnet · coins have no value</span>
+    <form class="search" id="search">
+      <input id="q" placeholder="Block height, block hash or transaction id" aria-label="Search" autocomplete="off">
+      <button>Search</button>
+    </form>
+  </header>
+  <main id="main"><p class="muted">Loading…</p></main>
+  <footer>
+    AURA is a quantum-safe, CPU-mined cryptocurrency in public testing. This explorer reads one AURA testnet node.
+    Testnet coins are for testing only and will be reset before mainnet.
+  </footer>
+</div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const short = h => h ? esc(h.slice(0, 12) + "…" + h.slice(-6)) : "";
+const aura = v => v == null ? "–" : Number(v).toLocaleString(undefined, {maximumFractionDigits: 8}) + " tAURA";
+const when = t => t ? new Date(t * 1000).toLocaleString() : "–";
+function ago(t){ if(!t) return "–"; const s = Math.max(0, Date.now()/1000 - t);
+  if (s < 90) return Math.round(s) + " s ago"; if (s < 5400) return Math.round(s/60) + " min ago";
+  if (s < 172800) return Math.round(s/3600) + " h ago"; return Math.round(s/86400) + " days ago"; }
+function dur(s){ if(!s) return "–"; return s < 120 ? Math.round(s) + " s" : (s/60).toFixed(1) + " min"; }
+function rate(h){ if(!h) return "–"; const u=["H/s","kH/s","MH/s","GH/s"]; let i=0; while(h>=1000&&i<3){h/=1000;i++} return h.toFixed(1)+" "+u[i]; }
+async function api(path, opts){ const r = await fetch(path, opts); const j = await r.json(); if(!r.ok) throw new Error(j.error || "error"); return j; }
+function fail(e){ $("#main").innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+
+async function home(){
+  const s = await api("/api/summary");
+  const rows = s.blocks.map(b => `<tr><td class="num"><a href="#/block/${b.height}">${b.height}</a></td>
+    <td class="mono hide-sm"><a href="#/block/${b.hash}">${short(b.hash)}</a></td>
+    <td>${ago(b.time)}</td><td class="num">${b.ntx}</td><td class="num hide-sm">${b.size.toLocaleString()} B</td></tr>`).join("");
+  let faucet = "";
+  if (s.faucet && s.faucet.enabled) {
+    faucet = `<section class="card faucet"><h2>Faucet</h2>
+      <p>Get ${aura(s.faucet.amount)} to try AURA. One payout per person and per address every ${s.faucet.hours} hours.
+      Make an address in your node with <span class="mono">aura-cli -testnet4 getnewaddress</span>. It starts with <span class="mono">taura1z</span>.</p>
+      <p class="note">Faucet balance: ${aura(s.faucet.balance)} spendable${s.faucet.immature ? `, ${aura(s.faucet.immature)} still maturing` : ""}.</p>
+      <form id="faucet"><input id="addr" placeholder="taura1z…" aria-label="Your testnet address" autocomplete="off"><button>Send me coins</button></form>
+      <p id="faucetmsg" class="note" role="status"></p></section>`;
+  }
+  $("#main").innerHTML = `
+  <div style="display:flex;flex-direction:column;gap:22px">
+    <h1>AURA testnet</h1>
+    <div class="stats">
+      <div class="stat"><div class="k">Blocks</div><div class="v">${s.height.toLocaleString()}</div></div>
+      <div class="stat"><div class="k">Last block</div><div class="v">${ago(s.blocks[0] && s.blocks[0].time)}</div></div>
+      <div class="stat"><div class="k">Avg block time</div><div class="v">${dur(s.avg_block_seconds)}</div></div>
+      <div class="stat"><div class="k">Network hashrate</div><div class="v">${rate(s.hashrate)}</div></div>
+      <div class="stat"><div class="k">Hashes per block</div><div class="v">${s.hashes_per_block ? Math.round(s.hashes_per_block).toLocaleString() : "–"}</div></div>
+      <div class="stat"><div class="k">Coins issued</div><div class="v">${Number(s.issued).toLocaleString()}</div></div>
+      <div class="stat"><div class="k">Waiting txs</div><div class="v">${s.mempool_txs}</div></div>
+      <div class="stat"><div class="k">Node peers</div><div class="v">${s.connections}</div></div>
+    </div>
+    <section class="card"><h2>Latest blocks</h2>
+      <table><thead><tr><th class="num">Height</th><th class="hide-sm">Hash</th><th>Mined</th><th class="num">Txs</th><th class="num hide-sm">Size</th></tr></thead>
+      <tbody>${rows}</tbody></table></section>
+    ${faucet}
+    <p class="note">Target: one block every 2.5 minutes. Reward 40 tAURA (36 to the miner, 4 to the dev fund). Node ${esc(s.version)}.</p>
+  </div>`;
+  const f = $("#faucet");
+  if (f) f.onsubmit = async ev => {
+    ev.preventDefault(); const btn = f.querySelector("button"); btn.disabled = true;
+    const msg = $("#faucetmsg"); msg.textContent = "Sending…"; msg.className = "note";
+    try { const r = await api("/api/faucet", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({address: $("#addr").value})});
+      msg.innerHTML = `Sent ${aura(r.amount)}. Transaction <a class="mono" href="#/tx/${esc(r.txid)}">${short(r.txid)}</a>. It confirms in the next block.`;
+    } catch(e){ msg.textContent = e.message; msg.className = "note err"; }
+    btn.disabled = false;
+  };
+}
+
+async function block(id){
+  const b = await api("/api/block/" + encodeURIComponent(id));
+  const txs = b.txs.map(t => `<tr><td class="mono"><a href="#/tx/${t.txid}">${short(t.txid)}</a> ${t.coinbase ? '<span class="pill">reward</span>' : ""}</td>
+    <td class="num">${t.nin} → ${t.nout}</td><td class="num">${aura(t.total)}</td></tr>`).join("");
+  $("#main").innerHTML = `<div style="display:flex;flex-direction:column;gap:18px">
+    <h1>Block ${b.height.toLocaleString()}</h1>
+    <section class="card kv">
+      <div>Hash</div><div class="mono">${esc(b.hash)}</div>
+      <div>Mined</div><div>${when(b.time)} (${ago(b.time)})</div>
+      <div>Confirmations</div><div>${b.confirmations.toLocaleString()}</div>
+      <div>Transactions</div><div>${b.ntx}</div>
+      <div>Size</div><div>${b.size.toLocaleString()} bytes, weight ${b.weight.toLocaleString()}</div>
+      <div>Difficulty</div><div class="mono">${Number(b.difficulty).toPrecision(6)} (bits ${esc(b.bits)})</div>
+      <div>Nonce</div><div class="mono">${b.nonce}</div>
+      <div>Merkle root</div><div class="mono">${esc(b.merkleroot)}</div>
+      <div>Previous</div><div class="mono">${b.prev ? `<a href="#/block/${b.prev}">${esc(b.prev)}</a>` : "none (first block)"}</div>
+      <div>Next</div><div class="mono">${b.next ? `<a href="#/block/${b.next}">${esc(b.next)}</a>` : "not yet mined"}</div>
+    </section>
+    <section class="card"><h2>Transactions</h2>
+      <table><thead><tr><th>Id</th><th class="num">In → out</th><th class="num">Total out</th></tr></thead><tbody>${txs}</tbody></table>
+      ${b.txs_shown < b.ntx ? `<p class="note">Showing the first ${b.txs_shown} of ${b.ntx}.</p>` : ""}
+    </section></div>`;
+}
+
+async function tx(id){
+  const t = await api("/api/tx/" + encodeURIComponent(id));
+  const ins = t.inputs.map(i => i.coinbase ? `<tr><td colspan="2">New coins (block reward)</td></tr>` :
+    `<tr><td class="mono">${i.address ? esc(i.address) : "–"}<div class="note"><a href="#/tx/${esc(i.txid)}">${short(i.txid)}</a>:${i.vout}</div></td><td class="num">${aura(i.value)}</td></tr>`).join("");
+  const outs = t.outputs.map(o => `<tr><td class="mono">${o.address ? esc(o.address) : `<span class="muted">${esc(o.type)}</span>`}</td><td class="num">${aura(o.value)}</td></tr>`).join("");
+  $("#main").innerHTML = `<div style="display:flex;flex-direction:column;gap:18px">
+    <h1>Transaction</h1>
+    <section class="card kv">
+      <div>Id</div><div class="mono">${esc(t.txid)}</div>
+      <div>Status</div><div>${t.blockhash ? `${t.confirmations.toLocaleString()} confirmation${t.confirmations === 1 ? "" : "s"}, in block <a href="#/block/${t.blockhash}">${t.height ?? short(t.blockhash)}</a>` : "Waiting to be mined"}</div>
+      <div>Time</div><div>${when(t.time)}</div>
+      <div>Size</div><div>${t.vsize?.toLocaleString()} vbytes</div>
+      ${t.fee != null ? `<div>Fee</div><div>${aura(t.fee)}</div>` : ""}
+      <div>Total out</div><div>${aura(t.total)}</div>
+    </section>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
+      <section class="card"><h2>From</h2><table><tbody>${ins}</tbody></table></section>
+      <section class="card"><h2>To</h2><table><tbody>${outs}</tbody></table></section>
+    </div></div>`;
+}
+
+async function route(){
+  const [, kind, id] = (location.hash || "#/").split("/");
+  try {
+    if (kind === "block" && id) await block(decodeURIComponent(id));
+    else if (kind === "tx" && id) await tx(decodeURIComponent(id));
+    else await home();
+  } catch(e){ fail(e); }
+  window.scrollTo(0, 0);
+}
+$("#search").onsubmit = async ev => {
+  ev.preventDefault(); const q = $("#q").value.trim(); if (!q) return;
+  try { const r = await api("/api/search?q=" + encodeURIComponent(q));
+    if (r.type === "block" || r.type === "tx") { location.hash = `#/${r.type}/${r.id}`; $("#q").value = ""; }
+    else if (r.type === "address") $("#main").innerHTML = `<div class="card">${esc(r.note)}</div>`;
+    else $("#main").innerHTML = `<div class="card err">Nothing found for that search.</div>`;
+  } catch(e){ fail(e); }
+};
+window.addEventListener("hashchange", route);
+route();
+setInterval(() => { if ((location.hash || "#/") === "#/" && !document.activeElement?.closest("form")) route(); }, 30000);
+</script>
+</body>
+</html>
