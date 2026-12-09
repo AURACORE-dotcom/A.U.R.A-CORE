@@ -292,9 +292,9 @@ public:
         assert(consensus.hashGenesisBlock == uint256{"4af0d734bbc0de0d60ab3f2d7bba8a34f5d5858ac87687cb065e55174c06030e"});
         assert(genesis.hashMerkleRoot == uint256{"48198a3eb0818a279189a8243b2121eb223e956fef257cf5c76db3d83768c06d"});
 
-        // No seeds yet: AURA's DNS and fixed seeds are added before public testnet.
+        // Fixed seeds: the project's seed servers (contrib/seeds/nodes_main.txt). No DNS seeds yet.
         vSeeds.clear();
-        vFixedSeeds.clear();
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));
 
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,23);  // addresses start with 'A'
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,83);  // addresses start with 'a'
@@ -505,7 +505,7 @@ public:
         assert(consensus.hashGenesisBlock == uint256{"ce00705eb724dabfda2fe235b2c1412a2fd5c2a9bd97ccc69f14124df72426a3"});
         assert(genesis.hashMerkleRoot == uint256{"abe162ee8d1e0fcd050815e0729f563bd805ecfb810766247d7e6457c9b6226a"});
 
-        vFixedSeeds.clear();
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_testnet4), std::end(chainparams_seed_testnet4));
         vSeeds.clear();
         // AURA testnet seeds are added before the public testnet opens.
 
