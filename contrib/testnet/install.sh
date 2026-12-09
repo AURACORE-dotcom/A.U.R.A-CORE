@@ -197,6 +197,7 @@ if [ "$EXPLORER" = 1 ]; then
   [ -d "$KIT/explorer" ] || die "Can't find the explorer folder in the kit"
   install -d /opt/aura-explorer
   install -m 0644 "$KIT/explorer/aura-explorer.py" "$KIT/explorer/index.html" /opt/aura-explorer/
+  [ -f "$KIT/explorer/logo.svg" ] && install -m 0644 "$KIT/explorer/logo.svg" /opt/aura-explorer/
   FAUCET_ARGS=""
   if [ "$FAUCET" = 1 ]; then
     FAUCET_ARGS="--faucet-wallet node --faucet-amount 10 --faucet-state $DATADIR/faucet-state.json"

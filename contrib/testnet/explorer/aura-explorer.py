@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 The AURA developers
 # Distributed under the MIT software license.
-"""AURA testnet block explorer and faucet.
+"""AURA block explorer (mainnet or testnet), with an optional testnet faucet.
 
 A small web server that shows the chain from a local aurad node. It needs only
 Python 3 (no packages). It asks the node a fixed list of read-only questions,
@@ -33,6 +33,11 @@ LOGO = None
 HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 # Quantum-safe testnet addresses only (witness v2, bech32m "taura1z...").
 FAUCET_ADDRESS = re.compile(r"^taura1z[02-9ac-hj-np-z]{20,120}$")
+# Network settings: RPC port, cookie subfolder, address prefix.
+NETWORKS = {
+    "testnet": {"rpcport": 17332, "subdir": "testnet", "hrp": "taura1"},
+    "mainnet": {"rpcport": 7332, "subdir": "", "hrp": "aura1"},
+}
 
 
 class RPCError(Exception):
@@ -218,7 +223,7 @@ class Explorer:
                 return {"type": "tx", "id": q.lower()}
             except RPCError:
                 pass
-        if q.lower().startswith("taura1"):
+        if q.lower().startswith(NETWORKS[self.args.network]["hrp"]):
             return {"type": "address", "id": q, "note": "Address history needs an address index, which this explorer does not keep yet. Look up a transaction or block instead."}
         return {"type": "none"}
 
@@ -236,7 +241,7 @@ class Explorer:
             return {"enabled": False}
 
     def faucet(self, address, ip):
-        if not self.args.faucet_wallet:
+        if not self.args.faucet_wallet or self.args.network != "testnet":
             raise RPCError("The faucet is switched off on this explorer.")
         address = address.strip()
         if not FAUCET_ADDRESS.match(address):
@@ -392,7 +397,8 @@ def make_handler(app, page):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--datadir", default=os.path.expanduser("~/.aura"), help="node data directory (for the RPC cookie)")
-    p.add_argument("--rpcurl", default="http://127.0.0.1:17332", help="node RPC address (testnet: port 17332)")
+    p.add_argument("--network", choices=sorted(NETWORKS), default="testnet", help="which AURA network the node runs (default: testnet)")
+    p.add_argument("--rpcurl", help="node RPC address (default: 127.0.0.1 on port 7332 for mainnet, 17332 for testnet)")
     p.add_argument("--rpcauth", help="user:password instead of the cookie file")
     p.add_argument("--bind", default="0.0.0.0")
     p.add_argument("--port", type=int, default=8080)
@@ -403,8 +409,13 @@ def main():
     p.add_argument("--behind-proxy", action="store_true", help="trust X-Forwarded-For (only behind your own proxy)")
     p.add_argument("--verbose", action="store_true")
     args = p.parse_args()
+    net = NETWORKS[args.network]
+    if args.network != "testnet" and args.faucet_wallet:
+        p.error("the faucet is for testnet only")
+    if not args.rpcurl:
+        args.rpcurl = f"http://127.0.0.1:{net['rpcport']}"
 
-    cookie = os.path.join(args.datadir, "testnet", ".cookie")
+    cookie = os.path.join(args.datadir, net["subdir"], ".cookie")
     node = Node(args.rpcurl, cookie, args.rpcauth)
     with open(os.path.join(HERE, "index.html"), "rb") as f:
         page = f.read()
