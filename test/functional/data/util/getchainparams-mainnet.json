@@ -22,7 +22,8 @@
   "devfund": {
     "percent": 10,
     "end_height": 875000,
-    "script_pubkey": "6a18415552412d44455646554e442d504c414345484f4c444552",
-    "placeholder": true
+    "script_pubkey": "5220720979bdd3443b747d08ccdd98c5ffba85a8d9b3c900771ec0e203f6498d3cf7",
+    "placeholder": false,
+    "address": "aura1zwgyhn0wngsahglggenwe330lh2z63kdneyq8w8kqugplvjvd8nms5m2uhv"
   }
 }

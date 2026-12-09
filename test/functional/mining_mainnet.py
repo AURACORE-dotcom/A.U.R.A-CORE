@@ -32,8 +32,8 @@ import os
 
 # Witness v2 (quantum-safe) output for the script OP_TRUE: these chains refuse classical outputs.
 COINBASE_SCRIPT_PUBKEY = "52204ae81572f06e1b88fd5ced7a1a000945432e83e1551e6f721ee9c00b8cc33260"
-# Placeholder dev fund script (unspendable) until the real multisig is set.
-DEV_FUND_SCRIPT = "6a18415552412d44455646554e442d504c414345484f4c444552"
+# Dev fund: the keyholders' 2-of-3 ML-DSA-65 witness v2 output (AURA_DEVFUND_PUBKEYS_MAIN).
+DEV_FUND_SCRIPT = "5220720979bdd3443b747d08ccdd98c5ffba85a8d9b3c900771ec0e203f6498d3cf7"
 GENESIS_HASH = "4af0d734bbc0de0d60ab3f2d7bba8a34f5d5858ac87687cb065e55174c06030e"
 GENESIS_N_BITS = 0x1e3fffff  # about 262,000 RandomX hashes per block
 

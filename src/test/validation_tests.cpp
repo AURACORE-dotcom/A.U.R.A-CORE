@@ -105,9 +105,10 @@ BOOST_AUTO_TEST_CASE(aura_dev_fund_and_maturity_test)
     // Total over the first era: 874,999 blocks x 4 AURA, just under 3.5 million.
     BOOST_CHECK_EQUAL(GetDevFundAmount(1, c) * (c.nDevFundEndHeight - 1), 3'499'996 * COIN);
 
-    // The placeholder payout script is unspendable until the real multisig is set.
+    // Mainnet pays the keyholders' 2-of-3 ML-DSA-65 multisig (witness v2), not the placeholder.
     const CScript dev_script(c.devFundScript.begin(), c.devFundScript.end());
-    BOOST_CHECK(dev_script.IsUnspendable());
+    BOOST_CHECK(!dev_script.IsUnspendable());
+    BOOST_CHECK_EQUAL(HexStr(c.devFundScript), "5220720979bdd3443b747d08ccdd98c5ffba85a8d9b3c900771ec0e203f6498d3cf7");
 
     // Regtest is Bitcoin-compatible unless -test=devfund is given.
     BOOST_CHECK_EQUAL(GetDevFundAmount(1, CreateChainParams(*m_node.args, ChainType::REGTEST)->GetConsensus()), 0);
