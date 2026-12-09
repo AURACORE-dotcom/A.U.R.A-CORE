@@ -17,6 +17,13 @@ AURA is a cryptocurrency built on Bitcoin Core, with three main changes:
 **Status: public testnet. Testnet coins have no value**, and the testnet will
 be reset before mainnet.
 
+Community
+---------
+
+- Chat: https://discord.gg/GDrMeekBqz
+- Block explorer and faucet: http://168.144.112.149/
+- Bugs: GitHub issues. Security problems: see [SECURITY.md](SECURITY.md).
+
 Run a testnet node
 ------------------
 
