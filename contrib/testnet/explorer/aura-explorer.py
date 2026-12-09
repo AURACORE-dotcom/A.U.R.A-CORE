@@ -29,6 +29,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+LOGO = None
 HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 # Quantum-safe testnet addresses only (witness v2, bech32m "taura1z...").
 FAUCET_ADDRESS = re.compile(r"^taura1z[02-9ac-hj-np-z]{20,120}$")
@@ -347,6 +348,8 @@ def make_handler(app, page):
             try:
                 if path in ("/", "/index.html"):
                     return self.send(200, page, "text/html; charset=utf-8")
+                if path in ("/logo.svg", "/favicon.ico", "/favicon.svg") and LOGO:
+                    return self.send(200, LOGO, "image/svg+xml")
                 if path == "/api/summary":
                     return self.send(200, app.summary())
                 m = re.match(r"^/api/block/([0-9a-fA-F]{64}|\d{1,9})$", path)
@@ -405,6 +408,12 @@ def main():
     node = Node(args.rpcurl, cookie, args.rpcauth)
     with open(os.path.join(HERE, "index.html"), "rb") as f:
         page = f.read()
+    global LOGO
+    try:
+        with open(os.path.join(HERE, "logo.svg"), "rb") as f:
+            LOGO = f.read()
+    except OSError:
+        LOGO = None
     app = Explorer(node, args)
     server = ThreadingHTTPServer((args.bind, args.port), make_handler(app, page))
     server.daemon_threads = True
