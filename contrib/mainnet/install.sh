@@ -80,7 +80,7 @@ ARCH=$(uname -m)
 [ "$ARCH" = "x86_64" ] || die "This kit has programs for x86_64 (Intel/AMD) servers only; this server is $ARCH. Pick an Intel/AMD server, or build AURA Core from source."
 
 if [ -z "$SEEDS" ] && [ -f "$KIT/seeds.txt" ]; then
-  SEEDS=$(grep -v '^\s*#' "$KIT/seeds.txt" | tr -s ' \n' ',' | sed 's/^,//; s/,$//')
+  SEEDS=$({ grep -v '^\s*#' "$KIT/seeds.txt" || true; } | tr -s ' \n' ',' | sed 's/^,//; s/,$//')
 fi
 
 # ---------------------------------------------------------------- testnet on this server?
