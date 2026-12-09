@@ -38,6 +38,18 @@ sudo journalctl -u aurad -f
 sudo bash aura-mainnet-kit/install.sh --uninstall
 ```
 
+## On a Mac
+
+The Mac kit (aura-mainnet-mac-kit.zip) has the programs and one script:
+
+```
+cd ~/Downloads/aura-mainnet-mac-kit
+bash aura-mac.sh start     # node + mining with 2 CPU threads
+bash aura-mac.sh status
+bash aura-mac.sh backup    # copy the wallet to the Desktop, then keep it safe
+bash aura-mac.sh stop
+```
+
 ## Mine with xmrig
 
 AURA uses RandomX (`rx/0`). Run the solo bridge from the AURA Core source
