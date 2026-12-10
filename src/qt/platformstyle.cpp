@@ -83,14 +83,9 @@ QColor PlatformStyle::TextColor() const
 QColor PlatformStyle::SingleColor() const
 {
     if (colorizeIcons) {
-        QColor colorHighlightBg(QApplication::palette().color(QPalette::Highlight));
-        QColor colorHighlightFg(QApplication::palette().color(QPalette::HighlightedText));
-        const QColor colorText(QApplication::palette().color(QPalette::WindowText));
-        const int colorTextLightness = colorText.lightness();
-        if (abs(colorHighlightBg.lightness() - colorTextLightness) < abs(colorHighlightFg.lightness() - colorTextLightness)) {
-            return colorHighlightBg;
-        }
-        return colorHighlightFg;
+        // AURA: icons in the brand gold; a darker gold on light themes so they stay readable.
+        const bool dark_theme{QApplication::palette().color(QPalette::Window).lightness() < 128};
+        return dark_theme ? QColor(0xe9, 0xc4, 0x6f) : QColor(0xa8, 0x78, 0x1f);
     }
     return {0, 0, 0};
 }

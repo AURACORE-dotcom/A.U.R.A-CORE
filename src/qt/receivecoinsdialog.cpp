@@ -12,6 +12,7 @@
 #include <qt/receiverequestdialog.h>
 #include <qt/recentrequeststablemodel.h>
 #include <qt/walletmodel.h>
+#include <chainparams.h>
 #include <util/check.h>
 #include <wallet/wallet.h>
 
@@ -93,12 +94,21 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
             ui->addressType->setItemData(index, tooltip, Qt::ToolTipRole);
             if (model->wallet().getDefaultAddressType() == type) ui->addressType->setCurrentIndex(index);
         };
-        add_address_type(OutputType::LEGACY, tr("Base58 (Legacy)"), tr("Not recommended due to higher fees and less protection against typos."));
-        add_address_type(OutputType::P2SH_SEGWIT, tr("Base58 (P2SH-SegWit)"), tr("Generates an address compatible with older wallets."));
-        add_address_type(OutputType::BECH32, tr("Bech32 (SegWit)"), tr("Generates a native segwit address (BIP-173). Some old wallets don't support it."));
-        if (model->wallet().taprootEnabled()) {
-            add_address_type(OutputType::BECH32M, tr("Bech32m (Taproot)"), tr("Bech32m (BIP-350) is an upgrade to Bech32, wallet support is still limited."));
+        // AURA: quantum-safe (ML-DSA-65, witness v2) addresses are the default and,
+        // on mainnet/testnet/signet, the only kind the network accepts.
+        if (Params().GetConsensus().fWitnessV2PQ) {
+            add_address_type(OutputType::PQ, tr("Quantum-safe (ML-DSA-65)"), tr("Post-quantum address protected by ML-DSA-65 signatures. Starts with %1.").arg(GUIUtil::QuantumSafeAddressPrefix()));
         }
+        if (!GUIUtil::QuantumSafeOnly()) {
+            add_address_type(OutputType::LEGACY, tr("Base58 (Legacy)"), tr("Not recommended due to higher fees and less protection against typos."));
+            add_address_type(OutputType::P2SH_SEGWIT, tr("Base58 (P2SH-SegWit)"), tr("Generates an address compatible with older wallets."));
+            add_address_type(OutputType::BECH32, tr("Bech32 (SegWit)"), tr("Generates a native segwit address (BIP-173). Some old wallets don't support it."));
+            if (model->wallet().taprootEnabled()) {
+                add_address_type(OutputType::BECH32M, tr("Bech32m (Taproot)"), tr("Bech32m (BIP-350) is an upgrade to Bech32, wallet support is still limited."));
+            }
+        }
+        // With a single choice there is nothing to pick, but keep it shown so users see the address kind.
+        ui->addressType->setEnabled(ui->addressType->count() > 1);
 
         // Set the button to be enabled or disabled based on whether the wallet can give out new addresses.
         ui->receiveButton->setEnabled(model->wallet().canGetAddresses());

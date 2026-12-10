@@ -504,7 +504,7 @@ endif()
 
 # AURA: user-facing program names. CMake target names stay as in Bitcoin Core to keep merges simple.
 foreach(_pair IN ITEMS "bitcoin:aura" "bitcoind:aurad" "bitcoin-node:aura-node" "bitcoin-cli:aura-cli"
-                       "bitcoin-tx:aura-tx" "bitcoin-util:aura-util" "bitcoin-wallet:aura-wallet" "bitcoin-chainstate:aura-chainstate")
+                       "bitcoin-tx:aura-tx" "bitcoin-util:aura-util" "bitcoin-wallet:aura-wallet" "bitcoin-chainstate:aura-chainstate" "bitcoin-qt:aura-qt" "bitcoin-gui:aura-gui")
   string(REPLACE ":" ";" _p "${_pair}")
   list(GET _p 0 _target)
   list(GET _p 1 _name)

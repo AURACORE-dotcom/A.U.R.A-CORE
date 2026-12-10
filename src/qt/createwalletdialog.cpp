@@ -25,6 +25,10 @@ CreateWalletDialog::CreateWalletDialog(QWidget* parent) :
         ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!text.isEmpty());
     });
 
+    // AURA: hardware wallets (external signers) cannot make ML-DSA-65 signatures, so on
+    // quantum-safe-only chains they are not offered. Encryption is on by default.
+    if (GUIUtil::QuantumSafeOnly()) ui->external_signer_checkbox->setVisible(false);
+
     connect(ui->encrypt_wallet_checkbox, &QCheckBox::toggled, [this](bool checked) {
         // Disable the disable_privkeys_checkbox and external_signer_checkbox when isEncryptWalletChecked is
         // set to true, enable it when isEncryptWalletChecked is false.
@@ -99,7 +103,7 @@ CreateWalletDialog::~CreateWalletDialog()
 
 void CreateWalletDialog::setSigners(const std::vector<std::unique_ptr<interfaces::ExternalSigner>>& signers)
 {
-    m_has_signers = !signers.empty();
+    m_has_signers = !signers.empty() && !GUIUtil::QuantumSafeOnly();
     if (m_has_signers) {
         ui->external_signer_checkbox->setEnabled(true);
         ui->external_signer_checkbox->setChecked(true);

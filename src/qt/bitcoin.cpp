@@ -311,6 +311,11 @@ void BitcoinApplication::parameterSetup()
     // print to the console unnecessarily.
     gArgs.SoftSetBoolArg("-printtoconsole", false);
 
+    // AURA: quantum-safe transactions are large (~1,400 vB) and a new chain has no fee
+    // history yet, so give GUI users a working default fee rate (0.0001 AURA/kvB,
+    // the same as the node kits). aura.conf or -fallbackfee still override it.
+    gArgs.SoftSetArg("-fallbackfee", "0.0001");
+
     InitLogging(gArgs);
     InitParameterInteraction(gArgs);
 }
@@ -418,7 +423,7 @@ void BitcoinApplication::initializeResult(bool success, interfaces::BlockAndHead
 
 #ifdef ENABLE_WALLET
     // Now that initialization/startup is done, process any command-line
-    // bitcoin: URIs or payment requests:
+    // aura: URIs or payment requests:
     if (paymentServer) {
         connect(paymentServer, &PaymentServer::receivedPaymentRequest, window, &BitcoinGUI::handlePaymentRequest);
         connect(window, &BitcoinGUI::receivedURI, paymentServer, &PaymentServer::handleURIOrFile);
