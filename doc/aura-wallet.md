@@ -40,11 +40,11 @@ macOS (Apple Silicon), with Homebrew:
     cmake --build build --target deploy
     contrib/wallet/make-dmg.sh build
 
-Windows installer, cross-built on Ubuntu:
+Windows installer, cross-built on Debian trixie (Mingw-w64 12+ with UCRT):
 
-    sudo apt install g++-mingw-w64-x86-64-posix nsis
-    make -C depends HOST=x86_64-w64-mingw32 NO_ZMQ=1 -j$(nproc)
-    cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -DBUILD_GUI=ON -DWITH_ZMQ=OFF
+    sudo apt install g++-mingw-w64-ucrt64 nsis
+    make -C depends HOST=x86_64-w64-mingw32ucrt NO_ZMQ=1 -j$(nproc)
+    cmake -B build --toolchain depends/x86_64-w64-mingw32ucrt/toolchain.cmake -DBUILD_GUI=ON -DWITH_ZMQ=OFF
     cmake --build build -j$(nproc) && cmake --build build --target deploy
 
 The GitHub Actions workflow `.github/workflows/aura-wallet-build.yml` does the
