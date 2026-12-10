@@ -34,8 +34,8 @@ import os
 COINBASE_SCRIPT_PUBKEY = "52204ae81572f06e1b88fd5ced7a1a000945432e83e1551e6f721ee9c00b8cc33260"
 # Dev fund: the keyholders' 2-of-3 ML-DSA-65 witness v2 output (AURA_DEVFUND_PUBKEYS_MAIN).
 DEV_FUND_SCRIPT = "5220720979bdd3443b747d08ccdd98c5ffba85a8d9b3c900771ec0e203f6498d3cf7"
-GENESIS_HASH = "4af0d734bbc0de0d60ab3f2d7bba8a34f5d5858ac87687cb065e55174c06030e"
-GENESIS_N_BITS = 0x1e3fffff  # about 262,000 RandomX hashes per block
+GENESIS_HASH = "d25ecd5e89644e6497e7154bdd54341ef3ce559a80f9f0a80f5b8f650585b22d"
+GENESIS_N_BITS = 0x1f00ffff  # about 65,000 RandomX hashes per block
 
 
 class MiningMainnetTest(BitcoinTestFramework):

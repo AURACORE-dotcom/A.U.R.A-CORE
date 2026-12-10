@@ -20,8 +20,8 @@ to RandomX.
   header's timestamp: `SHA256d("AURA/RandomX/Epoch/<floor(nTime / 604800)>")`.
   A header can therefore be checked without any other block.
 - Difficulty adjusts every block (LWMA-1 over 90 blocks, 2.5-minute target).
-  Mainnet starts at nBits `0x1e3fffff` (about 262,000 hashes per block, roughly
-  one desktop CPU) and keeps that until there are 90 blocks of history. The
+  Mainnet starts at nBits `0x1f00ffff` (about 65,000 hashes per block, roughly
+  a few minutes on two small servers) and keeps that until there are 90 blocks of history. The
   floor (powLimit) is `00ffff…`, about 256 hashes.
 
 ## Node behaviour

@@ -374,8 +374,8 @@ BOOST_AUTO_TEST_CASE(aura_randomx_params_and_genesis)
         BOOST_CHECK(CheckBlockProofOfWork(header, params->GetConsensus()));
         BOOST_CHECK(!CheckProofOfWork(header.GetHash(), header.nBits, params->GetConsensus()));
     }
-    // Mainnet starts at about 262,000 expected hashes per block, above the powLimit floor.
-    BOOST_CHECK_EQUAL(main->GenesisBlock().nBits, 0x1e3fffffU);
+    // Mainnet starts at about 65,000 expected hashes per block, above the powLimit floor.
+    BOOST_CHECK_EQUAL(main->GenesisBlock().nBits, 0x1f00ffffU);
     CBlockHeader bad{static_cast<const CBlockHeader&>(main->GenesisBlock())};
     bad.nNonce = 0;
     BOOST_CHECK(!CheckBlockProofOfWork(bad, consensus));

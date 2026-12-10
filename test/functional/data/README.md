@@ -4,7 +4,7 @@
 
 Two blocks of an alternate AURA mainnet chain, used by `mining_mainnet.py` to
 test RandomX proof of work on mainnet. Blocks are 150 seconds apart at the
-genesis difficulty (nBits `0x1e3fffff`, about 262,000 RandomX hashes each).
+genesis difficulty (nBits `0x1f00ffff`, about 65,000 RandomX hashes each).
 
 ## testnet_alt.json
 
