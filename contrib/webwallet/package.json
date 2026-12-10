@@ -1,0 +1,21 @@
+{
+  "name": "aura-web-wallet",
+  "version": "0.1.0",
+  "description": "AURA Web Wallet: quantum-safe (ML-DSA-65) wallet that runs in the browser",
+  "scripts": {
+    "build": "node build.mjs ../../share/pixmaps/aura-logo.svg"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.7.1",
+    "@scure/base": "2.5.1",
+    "@scure/bip32": "2.5.0",
+    "@scure/bip39": "2.5.0",
+    "esbuild": "0.28.2",
+    "qr": "0.7.2"
+  },
+  "type": "module",
+  "private": true
+}

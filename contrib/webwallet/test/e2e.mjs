@@ -1,0 +1,71 @@
+import { chromium } from 'playwright-core';
+const [url, phrase, toAddr] = process.argv.slice(2);
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 760, height: 1100 } });
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push(String(e)));
+await page.goto(url);
+await page.waitForSelector('#s-welcome:not([hidden])');
+await page.screenshot({ path: '/tmp/ww1.png' });
+// New-wallet path: words + quiz
+await page.click('#go-create');
+const words = await page.$$eval('#words li', (l) => l.map((x) => x.textContent));
+console.log('words', words.length);
+await page.screenshot({ path: '/tmp/ww2.png' });
+await page.click('#create-next');
+for (let j = 0; j < 3; j++) {
+  const lbl = await page.textContent(`#q${j}-label`);
+  const n = parseInt(lbl.replace('Word ', ''), 10) - 1;
+  await page.fill(`#q${j}`, words[n]);
+}
+await page.click('#quiz-next');
+await page.waitForSelector('#s-password:not([hidden])');
+// Go back: restore the funded test phrase instead (reload drops the unsaved new wallet)
+await page.reload();
+await page.waitForSelector('#s-welcome:not([hidden])');
+await page.click('#go-restore');
+await page.fill('#restore-words', phrase);
+await page.click('#restore-next');
+await page.fill('#pw1', 'short');
+await page.fill('#pw2', 'short');
+await page.click('#pw-save');
+console.log('weak pw ->', await page.textContent('#pw-err'));
+await page.fill('#pw1', 'orbit lantern maple 77');
+await page.fill('#pw2', 'orbit lantern maple 77');
+let t = Date.now();
+await page.click('#pw-save');
+await page.waitForSelector('#s-main:not([hidden])', { timeout: 60000 });
+console.log('vault saved+unlocked in', Date.now() - t, 'ms');
+await page.waitForFunction(() => document.querySelector('#bal').textContent !== '…', null, { timeout: 60000 });
+console.log('balance', await page.textContent('#bal'), '| recv', await page.textContent('#recv-addr'));
+await page.screenshot({ path: '/tmp/ww3.png', fullPage: true });
+// Classical address must be refused
+await page.fill('#send-to', 'bcrt1q07y6mr2hu84xuxl7watfjmmzlufvd25sxgdlx9');
+await page.fill('#send-amount', '2');
+await page.click('#send-review');
+console.log('classical ->', await page.textContent('#send-err'));
+await page.fill('#send-to', toAddr);
+await page.click('#send-review');
+await page.waitForSelector('#s-review:not([hidden])');
+console.log('review', await page.textContent('#rv-amount'), 'fee', await page.textContent('#rv-fee'));
+await page.screenshot({ path: '/tmp/ww4.png' });
+await page.fill('#rv-pass', 'wrong password!!');
+await page.click('#rv-send');
+await page.waitForFunction(() => document.querySelector('#review-err').textContent.length > 0, null, { timeout: 60000 });
+console.log('wrong pw ->', await page.textContent('#review-err'));
+await page.fill('#rv-pass', 'orbit lantern maple 77');
+await page.click('#rv-send');
+await page.waitForSelector('#s-sent:not([hidden])', { timeout: 60000 });
+console.log('SENT', await page.textContent('#sent-txid'));
+await page.click('#sent-done');
+await page.waitForTimeout(1500);
+await page.screenshot({ path: '/tmp/ww5.png', fullPage: true });
+// Lock and unlock
+await page.click('#lock');
+await page.fill('#unlock-pw', 'orbit lantern maple 77');
+await page.click('#unlock-btn');
+await page.waitForSelector('#s-main:not([hidden])', { timeout: 60000 });
+console.log('unlock ok; localStorage has phrase in clear?', (await page.evaluate(() => JSON.stringify(localStorage))).includes('abandon'));
+console.log('errors', errors);
+await browser.close();
