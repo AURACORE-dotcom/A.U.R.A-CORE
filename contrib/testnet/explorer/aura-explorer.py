@@ -30,21 +30,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGO = None
-WALLET_PAGE = None
-# The wallet page may only talk to this server; its one inline script is pinned by
-# hash in the page's own <meta> CSP as well.
-WALLET_CSP = None
-
-
-def wallet_csp(page):
-    """CSP for the wallet page: only its own inline scripts (pinned by SHA-256) may run,
-    and it may only talk to this server."""
-    import hashlib
-    hashes = []
-    for m in re.finditer(rb"<script>(.*?)</script>", page, re.S):
-        hashes.append("'sha256-" + base64.b64encode(hashlib.sha256(m.group(1)).digest()).decode() + "'")
-    return ("default-src 'none'; script-src " + " ".join(hashes) + "; style-src 'unsafe-inline'; "
-            "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 # Quantum-safe testnet addresses only (witness v2, bech32m "taura1z...").
 FAUCET_ADDRESS = re.compile(r"^taura1z[02-9ac-hj-np-z]{20,120}$")
@@ -52,13 +37,7 @@ FAUCET_ADDRESS = re.compile(r"^taura1z[02-9ac-hj-np-z]{20,120}$")
 NETWORKS = {
     "testnet": {"rpcport": 17332, "subdir": "testnet", "hrp": "taura1"},
     "mainnet": {"rpcport": 7332, "subdir": "", "hrp": "aura1"},
-    "regtest": {"rpcport": 18443, "subdir": "regtest", "hrp": "bcrt1"},  # for tests only
 }
-# Web wallet API: quantum-safe addresses only, bounded sizes.
-WALLET_ADDRESS = re.compile(r"^(aura|taura|bcrt)1z[02-9ac-hj-np-z]{58}$")
-WALLET_MAX_ADDRESSES = 60
-WALLET_MAX_TX_HEX = 2 * 400_000
-COINBASE_MATURITY = {"mainnet": 400, "testnet": 400, "regtest": 100}
 
 
 class RPCError(Exception):
@@ -111,9 +90,6 @@ class Explorer:
         self.faucet_lock = threading.Lock()
         self.faucet_log = {}  # key (ip or address) -> last payout time
         self.faucet_file = args.faucet_state
-        self.scan_lock = threading.Lock()
-        self.broadcast_lock = threading.Lock()
-        self.broadcast_log = {}  # ip -> recent broadcast times
 
         if self.faucet_file and os.path.exists(self.faucet_file):
             try:
@@ -251,84 +227,6 @@ class Explorer:
             return {"type": "address", "id": q, "note": "Address history needs an address index, which this explorer does not keep yet. Look up a transaction or block instead."}
         return {"type": "none"}
 
-    # ---- web wallet API (read the chain, relay signed transactions) -------
-    # The wallet runs in the visitor's browser and keeps its keys there. This API
-    # only looks up coins for public addresses and relays transactions the browser
-    # already signed, so the server never sees a key or a recovery phrase.
-
-    def wallet_check_addresses(self, raw):
-        hrp = NETWORKS[self.args.network]["hrp"] + "z"
-        addrs = [a.strip().lower() for a in raw.split(",") if a.strip()]
-        if not addrs or len(addrs) > WALLET_MAX_ADDRESSES:
-            raise RPCError(f"Ask for 1 to {WALLET_MAX_ADDRESSES} addresses at a time.", 1)
-        for a in addrs:
-            if not WALLET_ADDRESS.match(a) or not a.startswith(hrp):
-                raise RPCError("Only quantum-safe addresses of this network can be looked up.", 1)
-        return sorted(set(addrs))
-
-    def wallet_utxos(self, raw):
-        addrs = self.wallet_check_addresses(raw)
-
-        def build():
-            # scantxoutset runs one scan at a time on the node; queue callers here.
-            with self.scan_lock:
-                res = self.node.call("scantxoutset", "start", [f"addr({a})" for a in addrs], timeout=120)
-            tip = res["height"]
-            maturity = COINBASE_MATURITY[self.args.network]
-            coins = []
-            for u in res.get("unspents", []):
-                conf = tip - u["height"] + 1
-                coins.append({
-                    "txid": u["txid"], "vout": u["vout"], "sats": round(u["amount"] * 100_000_000),
-                    "scriptPubKey": u["scriptPubKey"], "height": u["height"], "confirmations": conf,
-                    "coinbase": bool(u.get("coinbase")),
-                    "spendable": (not u.get("coinbase")) or conf >= maturity,
-                })
-            return {"height": tip, "coins": coins}
-        return self.cached("wutxo:" + ",".join(addrs), 10, build)
-
-    def wallet_fee(self):
-        def build():
-            floor = 10.0  # sat/vB, the same as the node kits' fallback fee (0.0001 AURA/kvB)
-            rate = None
-            try:
-                est = self.node.call("estimatesmartfee", 6)
-                if est.get("feerate"):
-                    rate = est["feerate"] * 100_000_000 / 1000
-            except RPCError:
-                pass
-            mempool_min = self.node.call("getmempoolinfo").get("mempoolminfee", 0) * 100_000_000 / 1000
-            return {"sat_per_vb": round(max(rate or floor, mempool_min, 1.0), 3), "estimated": rate is not None}
-        return self.cached("wfee", 30, build)
-
-    def wallet_tx(self, txid):
-        if not HEX64.match(txid):
-            raise RPCError("not a transaction id", 1)
-        try:
-            t = self.node.call("getrawtransaction", txid.lower(), 1)
-            return {"txid": txid.lower(), "confirmations": t.get("confirmations", 0), "in_mempool": not t.get("blockhash")}
-        except RPCError:
-            return {"txid": txid.lower(), "confirmations": 0, "in_mempool": False, "unknown": True}
-
-    def wallet_broadcast(self, tx_hex, ip):
-        if not isinstance(tx_hex, str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2}){60,}", tx_hex) or len(tx_hex) > WALLET_MAX_TX_HEX:
-            raise RPCError("That is not a signed transaction.", 1)
-        with self.broadcast_lock:
-            now = time.time()
-            recent = [t for t in self.broadcast_log.get(ip, []) if now - t < 60]
-            if len(recent) >= 10:
-                raise RPCError("Too many transactions from you in the last minute. Wait a moment.", 1)
-            recent.append(now)
-            self.broadcast_log[ip] = recent
-            if len(self.broadcast_log) > 10000:
-                self.broadcast_log = {k: v for k, v in self.broadcast_log.items() if now - v[-1] < 60}
-        # Default maxfeerate (0.1 AURA/kvB) stops a buggy client from burning coins as fees.
-        txid = self.node.call("sendrawtransaction", tx_hex)
-        with self.lock:
-            for k in [k for k in self.cache if k.startswith("wutxo:")]:
-                self.cache.pop(k, None)
-        return {"txid": txid}
-
     # ---- faucet ----------------------------------------------------------
 
     def faucet_info(self):
@@ -437,26 +335,14 @@ def make_handler(app, page):
                     return fwd.split(",")[0].strip()
             return self.client_address[0]
 
-        def send(self, code, body, ctype="application/json", cors=False, csp=None):
+        def send(self, code, body, ctype="application/json"):
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Type", ctype)
-            if cors:
-                # Public, cookie-less data: any wallet copy (including a saved file) may call it.
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type")
-                self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            if csp:
-                self.send_header("Content-Security-Policy", csp)
-                self.send_header("X-Frame-Options", "DENY")
-                self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-                self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
-                if app.args.hsts:
-                    self.send_header("Strict-Transport-Security", "max-age=31536000")
-            elif ctype.startswith("text/html"):
+            if ctype.startswith("text/html"):
                 self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:")
             self.end_headers()
             self.wfile.write(data)
@@ -471,8 +357,6 @@ def make_handler(app, page):
                     return self.send(200, LOGO, "image/svg+xml")
                 if path == "/api/summary":
                     return self.send(200, app.summary())
-                if path.startswith("/api/wallet/") or path in ("/wallet", "/wallet/"):
-                    return self.wallet_get(path, query)
                 m = re.match(r"^/api/block/([0-9a-fA-F]{64}|\d{1,9})$", path)
                 if m:
                     return self.send(200, app.block(m.group(1)))
@@ -489,54 +373,7 @@ def make_handler(app, page):
                 print(f"explorer error: {e!r}", file=sys.stderr)
                 return self.send(500, {"error": "explorer error"})
 
-        def wallet_get(self, path, query):
-            if not app.args.wallet_api:
-                return self.send(404, {"error": "not found"})
-            if path in ("/wallet", "/wallet/"):
-                if not WALLET_PAGE:
-                    return self.send(404, {"error": "not found"})
-                return self.send(200, WALLET_PAGE, "text/html; charset=utf-8", csp=WALLET_CSP)
-            params = urllib.parse.parse_qs(query)
-            try:
-                if path == "/api/wallet/utxos":
-                    return self.send(200, app.wallet_utxos(params.get("a", [""])[0][:6000]), cors=True)
-                if path == "/api/wallet/fee":
-                    return self.send(200, app.wallet_fee(), cors=True)
-                if path == "/api/wallet/info":
-                    return self.send(200, {"network": app.args.network, "height": app.node.call("getblockcount")}, cors=True)
-                m = re.match(r"^/api/wallet/tx/([0-9a-fA-F]{64})$", path)
-                if m:
-                    return self.send(200, app.wallet_tx(m.group(1)), cors=True)
-            except RPCError as e:
-                return self.send(400 if e.code else 503, {"error": str(e)}, cors=True)
-            return self.send(404, {"error": "not found"}, cors=True)
-
-        def do_OPTIONS(self):
-            if app.args.wallet_api and self.path.startswith("/api/wallet/"):
-                self.send_response(204)
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type")
-                self.send_header("Access-Control-Max-Age", "600")
-                self.end_headers()
-            else:
-                self.send(404, {"error": "not found"})
-
         def do_POST(self):
-            if self.path == "/api/wallet/broadcast" and app.args.wallet_api:
-                try:
-                    length = int(self.headers.get("Content-Length", "0"))
-                    if length > WALLET_MAX_TX_HEX + 100:
-                        return self.send(413, {"error": "too large"}, cors=True)
-                    body = json.loads(self.rfile.read(length) or b"{}")
-                    return self.send(200, app.wallet_broadcast(body.get("hex"), self.client_ip()), cors=True)
-                except RPCError as e:
-                    return self.send(400, {"error": str(e)}, cors=True)
-                except (ValueError, TypeError, AttributeError):
-                    return self.send(400, {"error": "bad request"}, cors=True)
-                except Exception as e:
-                    print(f"wallet broadcast error: {e!r}", file=sys.stderr)
-                    return self.send(500, {"error": "server error"}, cors=True)
             if self.path != "/api/faucet":
                 return self.send(404, {"error": "not found"})
             try:
@@ -569,8 +406,6 @@ def main():
     p.add_argument("--faucet-amount", type=float, default=10.0)
     p.add_argument("--faucet-hours", type=float, default=24.0, help="hours between payouts to one visitor or address")
     p.add_argument("--faucet-state", help="file that remembers recent payouts across restarts")
-    p.add_argument("--wallet-api", action="store_true", help="serve the web wallet page (/wallet) and its API (/api/wallet/...)")
-    p.add_argument("--hsts", action="store_true", help="send Strict-Transport-Security on the wallet page (only when served over HTTPS)")
     p.add_argument("--behind-proxy", action="store_true", help="trust X-Forwarded-For (only behind your own proxy)")
     p.add_argument("--verbose", action="store_true")
     args = p.parse_args()
@@ -584,15 +419,7 @@ def main():
     node = Node(args.rpcurl, cookie, args.rpcauth)
     with open(os.path.join(HERE, "index.html"), "rb") as f:
         page = f.read()
-    global LOGO, WALLET_PAGE, WALLET_CSP
-    WALLET_PAGE = None
-    if args.wallet_api:
-        try:
-            with open(os.path.join(HERE, "wallet.html"), "rb") as f:
-                WALLET_PAGE = f.read()
-            WALLET_CSP = wallet_csp(WALLET_PAGE)
-        except OSError:
-            print("wallet.html not found next to the explorer: /wallet is off, the API is on", file=sys.stderr)
+    global LOGO
     try:
         with open(os.path.join(HERE, "logo.svg"), "rb") as f:
             LOGO = f.read()
@@ -601,8 +428,7 @@ def main():
     app = Explorer(node, args)
     server = ThreadingHTTPServer((args.bind, args.port), make_handler(app, page))
     server.daemon_threads = True
-    print(f"AURA explorer on http://{args.bind}:{args.port} (faucet {'on' if args.faucet_wallet else 'off'}, "
-          f"web wallet {'on' if args.wallet_api else 'off'})", flush=True)
+    print(f"AURA explorer on http://{args.bind}:{args.port} (faucet {'on' if args.faucet_wallet else 'off'})", flush=True)
     server.serve_forever()
 
 
