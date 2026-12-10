@@ -96,7 +96,7 @@ it against a node.
 - Block time is 2.5 minutes, and difficulty adjusts every block.
 - The reward is 40 AURA, halving every 875,000 blocks (about 4.2 years). In the first era 4 AURA of each block goes to the dev fund, so the miner gets 36 AURA plus fees.
 - Coinbase outputs can be spent after 400 blocks (about 17 hours).
-- Mainnet's first blocks need about 262,000 hashes each, a few minutes for one
+- Mainnet's first blocks need about 65,000 hashes each, about a minute for one
   desktop CPU. After that, difficulty follows the hashrate.
 
 Mining earns newly issued coins, and nothing guarantees they will have any

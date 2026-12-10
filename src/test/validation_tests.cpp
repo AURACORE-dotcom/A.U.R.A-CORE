@@ -84,7 +84,7 @@ BOOST_AUTO_TEST_CASE(aura_mainnet_params_test)
 {
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
     BOOST_CHECK_EQUAL(chainParams->GetConsensus().hashGenesisBlock.GetHex(),
-                      "4af0d734bbc0de0d60ab3f2d7bba8a34f5d5858ac87687cb065e55174c06030e");
+                      "d25ecd5e89644e6497e7154bdd54341ef3ce559a80f9f0a80f5b8f650585b22d");
     BOOST_CHECK_EQUAL(chainParams->GetDefaultPort(), 7333);
     BOOST_CHECK_EQUAL(chainParams->Bech32HRP(), "aura");
     BOOST_CHECK_EQUAL(chainParams->GenesisBlock().vtx[0]->vout[0].nValue, 40 * COIN);

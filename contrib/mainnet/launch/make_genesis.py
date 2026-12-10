@@ -19,11 +19,11 @@ import argparse, hashlib, re, struct, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-NBITS = 0x1e3fffff
+NBITS = 0x1f00ffff
 REWARD = 40 * 100_000_000
-CUR = dict(time=1796256000, nonce=7115,
+CUR = dict(time=1796256000, nonce=2302,
            headline="AURA 03/Dec/2026 Money capped at 70 million, mined by everyone",
-           hash="4af0d734bbc0de0d60ab3f2d7bba8a34f5d5858ac87687cb065e55174c06030e",
+           hash="d25ecd5e89644e6497e7154bdd54341ef3ce559a80f9f0a80f5b8f650585b22d",
            merkle="48198a3eb0818a279189a8243b2121eb223e956fef257cf5c76db3d83768c06d")
 
 def dsha(b): return hashlib.sha256(hashlib.sha256(b).digest()).digest()
@@ -95,8 +95,8 @@ def main():
         return
     cp = "src/kernel/chainparams.cpp"
     sub(cp, f'"{CUR["headline"]}"', f'"{o.headline}"')
-    sub(cp, f'CreateAuraGenesisBlock({CUR["time"]}, {CUR["nonce"]}, 0x1e3fffff, 1, 40 * COIN);',
-        f'CreateAuraGenesisBlock({o.time}, {nonce}, 0x1e3fffff, 1, 40 * COIN);')
+    sub(cp, f'CreateAuraGenesisBlock({CUR["time"]}, {CUR["nonce"]}, 0x1f00ffff, 1, 40 * COIN);',
+        f'CreateAuraGenesisBlock({o.time}, {nonce}, 0x1f00ffff, 1, 40 * COIN);')
     sub(cp, f'uint256{{"{CUR["hash"]}"}}', f'uint256{{"{h}"}}')
     sub(cp, f'uint256{{"{CUR["merkle"]}"}}', f'uint256{{"{m}"}}')
     sub("src/test/validation_tests.cpp", f'"{CUR["hash"]}"', f'"{h}"')

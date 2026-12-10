@@ -256,7 +256,7 @@ public:
         consensus.MinBIP9WarningHeight = 0;
         // RandomX proof of work (CPU-friendly). powLimit is the floor LWMA can fall to,
         // about 256 hashes per block. The chain starts harder, at the genesis difficulty
-        // (0x1e3fffff, about 262,000 hashes: one desktop CPU every few minutes), and LWMA
+        // (0x1f00ffff, about 65,000 hashes: two small servers every few minutes), and LWMA
         // takes over after 90 blocks. LWMA stays overflow-free while powLimit < 2^253.
         consensus.fPowRandomX = true;
         consensus.powLimit = uint256{"00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
@@ -287,9 +287,9 @@ public:
         m_assumed_blockchain_size = 1;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateAuraGenesisBlock(1796256000, 7115, 0x1e3fffff, 1, 40 * COIN);
+        genesis = CreateAuraGenesisBlock(1796256000, 2302, 0x1f00ffff, 1, 40 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256{"4af0d734bbc0de0d60ab3f2d7bba8a34f5d5858ac87687cb065e55174c06030e"});
+        assert(consensus.hashGenesisBlock == uint256{"d25ecd5e89644e6497e7154bdd54341ef3ce559a80f9f0a80f5b8f650585b22d"});
         assert(genesis.hashMerkleRoot == uint256{"48198a3eb0818a279189a8243b2121eb223e956fef257cf5c76db3d83768c06d"});
 
         // Fixed seeds: the project's seed servers (contrib/seeds/nodes_main.txt). No DNS seeds yet.
