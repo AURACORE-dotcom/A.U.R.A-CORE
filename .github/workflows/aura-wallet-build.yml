@@ -40,25 +40,28 @@ jobs:
   windows:
     name: Windows 64-bit installer
     runs-on: ubuntu-24.04
+    # Needs Mingw-w64 12+ with UCRT (doc/build-windows.md); Debian trixie has it.
+    container: debian:trixie
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
       - name: Tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y g++-mingw-w64-x86-64-posix nsis cmake make curl bison python3 zip
+          apt-get update
+          apt-get install -y --no-install-recommends g++-mingw-w64-ucrt64 nsis cmake make curl bison python3 zip \
+            git ca-certificates pkgconf bzip2 xz-utils patch file
+      - uses: actions/checkout@v4
       - name: Cache depends
         uses: actions/cache@v4
         with:
           path: |
             depends/built
             depends/sources
-          key: depends-win64-${{ hashFiles('depends/packages/*.mk', 'depends/Makefile', 'depends/patches/**') }}
+          key: depends-win64ucrt-${{ hashFiles('depends/packages/*.mk', 'depends/Makefile', 'depends/patches/**') }}
       - name: Build dependencies (Qt, Boost, libevent, SQLite, qrencode)
-        run: make -C depends HOST=x86_64-w64-mingw32 NO_ZMQ=1 NO_IPC=1 NO_USDT=1 -j "$(nproc)"
+        run: make -C depends HOST=x86_64-w64-mingw32ucrt NO_ZMQ=1 NO_IPC=1 NO_USDT=1 -j "$(nproc)"
       - name: Configure
         run: |
-          cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake \
+          cmake -B build --toolchain depends/x86_64-w64-mingw32ucrt/toolchain.cmake \
             -DBUILD_GUI=ON -DENABLE_IPC=OFF -DWITH_ZMQ=OFF -DBUILD_BENCH=OFF
       - name: Build installer
         run: |
