@@ -5,6 +5,12 @@ name: AURA Wallet installers
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Which installers to build
+        type: choice
+        options: [both, macos, windows]
+        default: both
 
 permissions:
   contents: read
@@ -12,6 +18,7 @@ permissions:
 jobs:
   macos:
     name: macOS (Apple Silicon) .dmg
+    if: inputs.target != 'windows'
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -39,6 +46,7 @@ jobs:
 
   windows:
     name: Windows 64-bit installer
+    if: inputs.target != 'macos'
     runs-on: ubuntu-24.04
     # Needs Mingw-w64 12+ with UCRT (doc/build-windows.md); Debian trixie has it.
     container: debian:trixie
@@ -47,7 +55,7 @@ jobs:
       - name: Tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends g++-mingw-w64-ucrt64 nsis cmake make curl bison python3 zip \
+          apt-get install -y --no-install-recommends build-essential g++-mingw-w64-ucrt64 nsis cmake make curl bison python3 zip \
             git ca-certificates pkgconf bzip2 xz-utils patch file
       - uses: actions/checkout@v4
       - name: Cache depends
