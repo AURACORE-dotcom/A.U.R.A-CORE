@@ -57,7 +57,7 @@ Publish SHA-256 sums next to every download.
 
 ## Moving a web wallet into the desktop app
 
-The AURA Web Wallet (`contrib/webwallet`) uses the same key derivation. In the
-web wallet, **Settings → Move to AURA Wallet desktop** prints an
-`importdescriptors` command; run it in a new blank wallet (Window → Console),
-then `rescanblockchain`.
+The AURA web wallet derives keys the same way (BIP39 words, then
+`pq(<master>/9000h/<coin>h/0h/<0|1>/*)`). Import those two descriptors with
+`importdescriptors` into a new blank wallet (Window → Console), then run
+`rescanblockchain`, and the same addresses and coins appear.
