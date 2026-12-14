@@ -436,6 +436,7 @@ NON_SCRIPTS = [
     "combine_logs.py",
     "create_cache.py",
     "test_runner.py",
+    "aura_header_load_test.py",  # AURA: manual load-test tool, not a test script
 ]
 
 def main():
