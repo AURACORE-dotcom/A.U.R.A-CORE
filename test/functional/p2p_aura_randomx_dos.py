@@ -125,6 +125,48 @@ class AuraRandomXDoSTest(BitcoinTestFramework):
         assert elapsed < 20 or os.environ.get("AURA_DOS_REPORT"), f"deep fork: node spent {elapsed:.1f} s"
         node.disconnect_p2ps()
 
+        self.log.info("Headers that don't connect to anything we know are not hashed (review finding 103)")
+        # Before the fix, a single free header with an unknown parent and a fresh RandomX epoch cost
+        # a ~256 MiB cache build plus a hash before the node noticed it didn't connect.
+        tip = int(node.getbestblockhash(), 16)
+        peer = node.add_p2p_connection(P2PInterface())
+        lonely = self.forged_header(0xdead, now - 200 * EPOCH)
+        with node.assert_debug_log(expected_msgs=["don't connect", "not checking their proof of work"],
+                                   unexpected_msgs=["invalid proof of work", "Misbehaving"]):
+            peer.send_and_ping(msg_headers([lonely]))
+        assert peer.is_connected  # treated like any unconnecting announcement (BIP 130)
+        node.disconnect_p2ps()
+
+        self.log.info("A connecting header must have the right difficulty before we hash it")
+        bits = int(node.getblocktemplate({"rules": ["segwit"]})["bits"], 16)
+        mtp = node.getblockheader(node.getbestblockhash())["mediantime"]
+        bad_bits = self.forged_header(tip, now)
+        assert bad_bits.nBits != bits
+        peer = node.add_p2p_connection(P2PInterface())
+        with node.assert_debug_log(expected_msgs=["header with incorrect difficulty"],
+                                   unexpected_msgs=["invalid proof of work"]):
+            peer.send_without_ping(msg_headers([bad_bits]))
+            peer.wait_for_disconnect()
+
+        self.log.info("...and a timestamp after the median time past")
+        too_old = self.forged_header(tip, mtp)
+        too_old.nBits = bits
+        peer = node.add_p2p_connection(P2PInterface())
+        with node.assert_debug_log(expected_msgs=["header with timestamp too early"],
+                                   unexpected_msgs=["invalid proof of work"]):
+            peer.send_without_ping(msg_headers([too_old]))
+            peer.wait_for_disconnect()
+
+        self.log.info("A header too far in the future is ignored without hashing or punishment")
+        future = self.forged_header(tip, now + 3 * 3600)
+        future.nBits = bits
+        peer = node.add_p2p_connection(P2PInterface())
+        with node.assert_debug_log(expected_msgs=["too far in the future"],
+                                   unexpected_msgs=["invalid proof of work", "Misbehaving"]):
+            peer.send_and_ping(msg_headers([future]))
+        assert peer.is_connected
+        node.disconnect_p2ps()
+
         assert_equal(node.getblockcount(), 10)
 
 

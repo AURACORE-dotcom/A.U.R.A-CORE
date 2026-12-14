@@ -35,7 +35,8 @@ namespace {
 using Bytes = std::vector<unsigned char>;
 
 struct Key {
-    Bytes pk, sk;
+    Bytes pk;
+    mldsa65::SecretKey sk;
 };
 
 std::vector<Key> g_keys;

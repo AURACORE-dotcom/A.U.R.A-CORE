@@ -146,6 +146,15 @@ bool IsDust(const CTxOut& txout, const CFeeRate& dustRelayFee);
 
 bool IsStandard(const CScript& scriptPubKey, TxoutType& whichType);
 
+/**
+ * AURA: whether an output is one this software can spend later on a chain that only accepts
+ * quantum-safe outputs: an OP_RETURN data output, a pay-to-anchor output, or a 32-byte witness v2
+ * (ML-DSA-65) program. Consensus (IsQuantumSafeOutput) also admits other witness versions and other
+ * v2 program lengths, which have no spending rules yet and so are anyone-can-spend; wallets, miners
+ * and relay policy refuse to create them so that nobody loses coins to one by mistake.
+ */
+bool IsSpendableQuantumSafeOutput(const CScript& script_pubkey);
+
 /** Get the vout index numbers of all dust outputs */
 std::vector<uint32_t> GetDust(const CTransaction& tx, CFeeRate dust_relay_rate);
 

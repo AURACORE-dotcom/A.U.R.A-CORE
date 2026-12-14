@@ -117,7 +117,7 @@ the wallet refuses to pay any other kind of address. Elsewhere, ask for one with
 
 ```
 pq(<xprv>/9000h/<coin>h/0h/<0 or 1>/*)
-pqmulti(<k>,<KEY>,<KEY>,...)        (k-of-n, up to 16 keys, keys sorted)
+pqmulti(<k>,<KEY>,<KEY>,...)        (k-of-n, up to 4 keys, keys sorted, all different)
 ```
 
 - Each address's ML-DSA-65 seed is

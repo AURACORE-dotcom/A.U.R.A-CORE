@@ -67,6 +67,20 @@ bool BIP324Cipher::InitializeHybrid(const EllSwiftPubKey& their_pubkey, std::spa
 
     // Input keying material: ecdh_secret || kem_secret || SHA256(ek) || SHA256(ct).
     std::array<std::byte, 32 * 4> ikm;
+    // Wipe everything that could re-derive the keys on every way out of this function, success
+    // or failure: the input keying material, the ML-KEM secret key and the ML-KEM entropy. The
+    // secure_allocator only wipes when the memory is freed, and clear() keeps the memory, so wipe
+    // explicitly and then release it. The ML-KEM ciphertext/encapsulation key in m_our_kem_data
+    // are public and may still be needed by the caller to send.
+    struct Wipe {
+        BIP324Cipher& c;
+        std::array<std::byte, 32 * 4>& ikm;
+        ~Wipe()
+        {
+            memory_cleanse(ikm.data(), ikm.size());
+            c.WipeKemSecrets();
+        }
+    } wipe{*this, ikm};
     const auto ecdh_part = std::span{ikm}.subspan(0, 32);
     const auto kem_part = std::span{ikm}.subspan(32, 32);
     const auto ek_hash = std::span{ikm}.subspan(64, 32);
@@ -86,7 +100,6 @@ bool BIP324Cipher::InitializeHybrid(const EllSwiftPubKey& their_pubkey, std::spa
         if (!mlkem768::Encapsulate(their_kem_data, std::span{m_kem_entropy}.first(mlkem768::ENCAPS_SEED_SIZE),
                                    m_our_kem_data, kem_part)) {
             m_our_kem_data.clear();
-            memory_cleanse(ikm.data(), ikm.size());
             return false;
         }
         CSHA256().Write(UCharCast(their_kem_data.data()), their_kem_data.size()).Finalize(UCharCast(ek_hash.data()));
@@ -101,13 +114,17 @@ bool BIP324Cipher::InitializeHybrid(const EllSwiftPubKey& their_pubkey, std::spa
     std::string salt = std::string{"aura_v2pq_shared_secret"};
     for (std::byte b : magic) salt.push_back(static_cast<char>(b));
     DeriveKeys(ikm, salt, initiator, /*self_decrypt=*/false);
+    return true; // `wipe` clears the secrets
+}
 
-    // Wipe everything that could re-derive the keys. The ML-KEM ciphertext/encapsulation key in
-    // m_our_kem_data are public and may still be needed by the caller to send.
-    memory_cleanse(ikm.data(), ikm.size());
+void BIP324Cipher::WipeKemSecrets() noexcept
+{
+    memory_cleanse(m_kem_secret_key.data(), m_kem_secret_key.size());
     m_kem_secret_key.clear();
+    m_kem_secret_key.shrink_to_fit();
+    memory_cleanse(m_kem_entropy.data(), m_kem_entropy.size());
     m_kem_entropy.clear();
-    return true;
+    m_kem_entropy.shrink_to_fit();
 }
 
 void BIP324Cipher::Initialize(const EllSwiftPubKey& their_pubkey, bool initiator, bool self_decrypt) noexcept

@@ -13,6 +13,7 @@
 #include <key.h>
 #include <key_io.h>
 #include <musig.h>
+#include <policy/policy.h>
 #include <primitives/transaction.h>
 #include <pubkey.h>
 #include <script/interpreter.h>
@@ -1475,6 +1476,14 @@ public:
     }
 };
 
+/** Size of the witness v2 script for n ML-DSA-65 keys (threshold form adds <k> OP_NUMEQUAL). */
+constexpr size_t PQScriptSize(size_t n_keys, bool multi) { return n_keys * (3 + 1952 + 1) + (multi ? 2 : 0); }
+/** The most keys a pqmulti() may have so that its script stays within the standard (relay) size. */
+constexpr unsigned MAX_PQMULTI_KEYS{4};
+static_assert(PQScriptSize(MAX_PQMULTI_KEYS, true) <= MAX_STANDARD_PQ_SCRIPT_SIZE);
+static_assert(PQScriptSize(MAX_PQMULTI_KEYS + 1, true) > MAX_STANDARD_PQ_SCRIPT_SIZE);
+static_assert(PQScriptSize(MAX_PQMULTI_KEYS, true) <= MAX_SCRIPT_SIZE);
+
 /** AURA: a parsed pq(KEY) or pqmulti(k,KEY,...) descriptor (witness v2, ML-DSA-65).
  *
  * Each KEY is an ordinary key expression; the ML-DSA-65 key pair is derived from
@@ -1546,14 +1555,23 @@ protected:
                 pq_pubkey = it->second;
             } else if (!read_cache || !read_cache->GetCachedPQPubKey(id, pq_pubkey)) {
                 auto seed{PQSeed(i, pos, arg)};
-                std::vector<unsigned char> pq_secret;
-                if (!seed || seed->first != id || !PQKeyFromSeed(seed->second, pq_pubkey, pq_secret)) return false;
-                memory_cleanse(pq_secret.data(), pq_secret.size());
+                mldsa65::SecretKey pq_secret; // wiped when it goes out of scope
+                const bool ok{seed && seed->first == id && PQKeyFromSeed(seed->second, pq_pubkey, pq_secret)};
+                if (seed) memory_cleanse(seed->second.data(), seed->second.size());
+                if (!ok) return false;
                 if (write_cache) write_cache->CachePQPubKey(id, pq_pubkey);
             }
             out.pq_pubkeys.emplace(id, std::move(pq_pubkey));
         }
         for (const auto& pk : m_raw_pq) out.pq_pubkeys.emplace(PQRawKeyID(pk), pk);
+        // Every final ML-DSA key must be different. Two key expressions can derive the same key
+        // (the same xpub path twice, or an mldsaseed() next to its own public key), and a key that
+        // appears twice in a k-of-n script lets one holder count twice toward the threshold.
+        std::vector<std::span<const unsigned char>> final_keys;
+        for (const auto& pubkey : pubkeys) final_keys.emplace_back(out.pq_pubkeys.at(pubkey.GetID()));
+        for (const auto& pk : m_raw_pq) final_keys.emplace_back(pk);
+        std::ranges::sort(final_keys, [](auto a, auto b) { return std::ranges::lexicographical_compare(a, b); });
+        if (std::ranges::adjacent_find(final_keys, [](auto a, auto b) { return std::ranges::equal(a, b); }) != final_keys.end()) return false;
         return true;
     }
 
@@ -2729,14 +2747,14 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
                 const auto seed_bytes{ParseHex(seed_hex)};
                 uint256 seed;
                 std::copy(seed_bytes.begin(), seed_bytes.end(), seed.begin());
-                std::vector<unsigned char> pk, sk;
+                std::vector<unsigned char> pk;
+                mldsa65::SecretKey sk; // wiped when it goes out of scope
                 CKey as_key;
                 as_key.Set(seed_bytes.begin(), seed_bytes.end(), /*fCompressedIn=*/true);
                 if (!PQKeyFromSeed(seed, pk, sk) || !as_key.IsValid()) {
                     error = "mldsaseed(): unusable seed";
                     return {};
                 }
-                memory_cleanse(sk.data(), sk.size());
                 // Keep the seed with the other private keys (wallets store it like one), and by its ML-DSA key.
                 out.keys.emplace(as_key.GetPubKey().GetID(), as_key);
                 out.pq_seeds.emplace(PQRawKeyID(pk), seed);
@@ -2756,8 +2774,11 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
             error = "pq(): needs exactly one key";
             return {};
         }
-        if (pq_multi && (n_keys > 16 || thres > n_keys)) {
-            error = strprintf("pqmulti(): threshold %u with %u keys; need 1 <= threshold <= keys <= 16", thres, n_keys);
+        if (pq_multi && (n_keys > MAX_PQMULTI_KEYS || thres > n_keys)) {
+            // More keys would make a script over the relay limit (5 keys: 9,782 bytes) or even over
+            // the consensus script size limit (6+ keys: 11,738+ bytes), so coins sent to it could
+            // never be spent, or only with a miner's help.
+            error = strprintf("pqmulti(): threshold %u with %u keys; need 1 <= threshold <= keys <= %u (larger scripts cannot be relayed or spent)", thres, n_keys, MAX_PQMULTI_KEYS);
             return {};
         }
         {

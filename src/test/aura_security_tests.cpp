@@ -73,7 +73,8 @@ uint256 ScriptHash(const CScript& script)
 BOOST_AUTO_TEST_CASE(pq_signature_reuse_budget)
 {
     std::array<unsigned char, 32> seed{7};
-    std::vector<unsigned char> pk, sk;
+    std::vector<unsigned char> pk;
+    mldsa65::SecretKey sk;
     BOOST_REQUIRE(mldsa65::KeyPairFromSeed(seed, pk, sk));
 
     const script_verify_flags flags{SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS | SCRIPT_VERIFY_TAPROOT | SCRIPT_VERIFY_WITNESS_V2_PQ};

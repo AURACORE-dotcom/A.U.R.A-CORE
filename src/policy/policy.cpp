@@ -97,6 +97,15 @@ bool IsStandard(const CScript& scriptPubKey, TxoutType& whichType)
     return true;
 }
 
+bool IsSpendableQuantumSafeOutput(const CScript& script_pubkey)
+{
+    if (!script_pubkey.empty() && script_pubkey[0] == OP_RETURN) return true;
+    int version;
+    std::vector<unsigned char> program;
+    if (!script_pubkey.IsWitnessProgram(version, program)) return false;
+    return (version == 2 && program.size() == WITNESS_V2_PQ_SIZE) || CScript::IsPayToAnchor(version, program);
+}
+
 bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_datacarrier_bytes, bool permit_bare_multisig, const CFeeRate& dust_relay_fee, std::string& reason)
 {
     if (tx.version > TX_MAX_STANDARD_VERSION || tx.version < TX_MIN_STANDARD_VERSION) {

@@ -5,6 +5,8 @@
 #include <chainparams.h>
 #include <key.h>
 #include <key_io.h>
+#include <policy/policy.h>
+#include <support/allocators/secure.h>
 #include <script/descriptor.h>
 #include <script/sign.h>
 #include <script/signingprovider.h>
@@ -20,12 +22,14 @@
 #include <uint256.h>
 #include <univalue.h>
 #include <util/strencodings.h>
+#include <util/string.h>
 #include <validation.h>
 
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
 #include <array>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -33,7 +37,8 @@ namespace {
 using Bytes = std::vector<unsigned char>;
 
 struct TestKey {
-    Bytes pk, sk;
+    Bytes pk;
+    mldsa65::SecretKey sk;
     explicit TestKey(unsigned char seed_byte)
     {
         const std::array<unsigned char, 32> seed{seed_byte};
@@ -131,7 +136,8 @@ BOOST_AUTO_TEST_CASE(mldsa65_cross_check_openssl)
         const Bytes ctx{ParseHex(v["context"].get_str())};
         const Bytes sig{ParseHex(v["signature"].get_str())};
         // Same key from the same seed (FIPS 204 KeyGen_internal).
-        Bytes our_pk, our_sk;
+        Bytes our_pk;
+        mldsa65::SecretKey our_sk;
         BOOST_REQUIRE(mldsa65::KeyPairFromSeed(seed, our_pk, our_sk));
         BOOST_CHECK(our_pk == pk);
         // Their signature verifies here; any change breaks it.
@@ -269,6 +275,32 @@ BOOST_AUTO_TEST_CASE(quantum_safe_outputs)
     BOOST_CHECK(!IsQuantumSafeOutput(CScript()));
 }
 
+// Security review finding 101: consensus admits any witness version >= 2 (and any v2 program
+// length) as a "quantum-safe" output, but only 32-byte witness v2 programs have spending rules;
+// the rest are anyone-can-spend. Wallets, miners and relay use the stricter check.
+BOOST_AUTO_TEST_CASE(spendable_quantum_safe_outputs)
+{
+    const TestKey key{1};
+    const CScript v2{PQOutput(CScript() << key.pk << OP_CHECKSIG)};
+    BOOST_CHECK(IsSpendableQuantumSafeOutput(v2));
+    BOOST_CHECK(IsSpendableQuantumSafeOutput(CScript() << OP_RETURN));
+    BOOST_CHECK(IsSpendableQuantumSafeOutput(CScript() << OP_RETURN << Bytes(20, 1)));
+    BOOST_CHECK(IsSpendableQuantumSafeOutput(CScript() << OP_1 << Bytes{0x4e, 0x73})); // pay-to-anchor
+    for (const CScript& unspendable : {CScript() << OP_3 << Bytes(32, 1), CScript() << OP_16 << Bytes(32, 1),
+                                       CScript() << OP_2 << Bytes(20, 1), CScript() << OP_2 << Bytes(40, 1),
+                                       CScript() << OP_2 << Bytes(2, 1)}) {
+        BOOST_CHECK(IsQuantumSafeOutput(unspendable));            // consensus still allows it...
+        BOOST_CHECK(!IsSpendableQuantumSafeOutput(unspendable));  // ...but we never create it
+    }
+    BOOST_CHECK(!IsSpendableQuantumSafeOutput(CScript() << OP_0 << Bytes(20, 1)));
+    BOOST_CHECK(!IsSpendableQuantumSafeOutput(CScript() << OP_1 << Bytes(32, 1)));
+    BOOST_CHECK(!IsSpendableQuantumSafeOutput(CScript()));
+}
+
+// Security review findings 104/105: expanded ML-DSA secret keys live in memory that is wiped when
+// freed, on every path, instead of relying on a manual memory_cleanse at each exit.
+static_assert(std::is_same_v<mldsa65::SecretKey::allocator_type, secure_allocator<unsigned char>>);
+
 BOOST_AUTO_TEST_CASE(aura_chains_quantum_safe_only)
 {
     // Launch decision (2026-12-06): AURA chains accept only quantum-safe outputs from genesis.
@@ -318,10 +350,12 @@ BOOST_AUTO_TEST_CASE(pq_descriptor_expand_and_sign)
         desc->ExpandPrivate(3, keys, child_only);
         BOOST_REQUIRE_EQUAL(child_only.keys.size(), 1U);
         const CKey& child{child_only.keys.begin()->second};
-        std::vector<unsigned char> guess_pk, guess_sk;
+        std::vector<unsigned char> guess_pk;
+        mldsa65::SecretKey guess_sk;
         BOOST_REQUIRE(PQKeyFromSeed(PQSeedFromKeys(child, child), guess_pk, guess_sk));
         BOOST_CHECK(guess_pk != cache.GetCachedPQPubKeys().begin()->second);
-        std::vector<unsigned char> real_pk, real_sk;
+        std::vector<unsigned char> real_pk;
+        mldsa65::SecretKey real_sk;
         BOOST_REQUIRE(PQKeyFromSeed(PQSeedFromKeys(master.key, child), real_pk, real_sk));
         BOOST_CHECK(real_pk == cache.GetCachedPQPubKeys().begin()->second);
         // Without the root key in the provider, a new position cannot be derived.
@@ -396,6 +430,79 @@ BOOST_AUTO_TEST_CASE(pq_descriptor_expand_and_sign)
     // Bad descriptors.
     BOOST_CHECK(Parse("pqmulti(4," + EncodeExtKey(master) + "/1/*," + EncodeExtKey(master) + "/2/*)", mkeys, error).empty());
     BOOST_CHECK(Parse("wsh(pq(" + EncodeExtKey(master) + "/1/*))", mkeys, error).empty());
+}
+
+// Security review finding 102: a pqmulti() script with 5 keys is over the relay limit (8,000 bytes)
+// and with 6+ keys over the consensus script limit (10,000 bytes), so coins sent there could not be
+// spent (or not without a miner's help). Descriptors allow at most 4 keys.
+BOOST_AUTO_TEST_CASE(pqmulti_size_limit)
+{
+    CExtKey master;
+    const std::array<std::byte, 32> seed{std::byte{0x43}};
+    master.SetSeed(seed);
+    const auto multi = [&](int k, int n) {
+        std::string s{"pqmulti(" + util::ToString(k)};
+        for (int i{0}; i < n; ++i) s += "," + EncodeExtKey(master) + "/" + util::ToString(i) + "/*";
+        return s + ")";
+    };
+    FlatSigningProvider keys;
+    std::string error;
+    // 4 keys: fine, and the script fits the standard limit.
+    auto four{Parse(multi(2, 4), keys, error)};
+    BOOST_REQUIRE_MESSAGE(four.size() == 1, error);
+    std::vector<CScript> scripts;
+    FlatSigningProvider out;
+    BOOST_REQUIRE(four[0]->Expand(0, keys, scripts, out));
+    BOOST_REQUIRE_EQUAL(out.scripts.size(), 1U);
+    const CScript& script{out.scripts.begin()->second};
+    BOOST_CHECK_EQUAL(script.size(), 7826U);
+    BOOST_CHECK_LE(script.size(), MAX_STANDARD_PQ_SCRIPT_SIZE);
+    // 5, 6 and 16 keys: refused up front.
+    for (const int n : {5, 6, 16}) {
+        error.clear();
+        BOOST_CHECK(Parse(multi(1, n), keys, error).empty());
+        BOOST_CHECK_MESSAGE(error.find("keys <= 4") != std::string::npos, error);
+    }
+    // Same with standalone ML-DSA public keys.
+    std::string raw{"pqmulti(1"};
+    for (unsigned char i{1}; i <= 5; ++i) raw += "," + HexStr(TestKey{i}.pk);
+    BOOST_CHECK(Parse(raw + ")", keys, error).empty());
+}
+
+// Security review finding 106: every final ML-DSA key in a pqmulti() must be different, also when
+// two different key expressions derive the same key.
+BOOST_AUTO_TEST_CASE(pqmulti_duplicate_keys)
+{
+    CExtKey master;
+    const std::array<std::byte, 32> seed{std::byte{0x44}};
+    master.SetSeed(seed);
+    const std::string xprv{EncodeExtKey(master)};
+    FlatSigningProvider keys;
+    std::string error;
+    std::vector<CScript> scripts;
+    FlatSigningProvider out;
+    // The same derivation path twice: parses (as a key expression), but never expands to a script.
+    auto same_path{Parse("pqmulti(2," + xprv + "/1/*," + xprv + "/1/*)", keys, error)};
+    BOOST_REQUIRE_MESSAGE(same_path.size() == 1, error);
+    BOOST_CHECK(!same_path[0]->Expand(0, keys, scripts, out));
+    BOOST_CHECK(scripts.empty());
+    // The same fixed (non-ranged) key twice is caught the same way (the check is on the final keys).
+    auto same_key{Parse("pqmulti(1," + xprv + "/7," + xprv + "/7)", keys, error)};
+    BOOST_REQUIRE_MESSAGE(same_key.size() == 1, error);
+    BOOST_CHECK(!same_key[0]->Expand(0, keys, scripts, out));
+    // A standalone seed next to its own public key: refused when parsing.
+    const std::string seed_hex(64, '7');
+    uint256 seed256;
+    const auto seed_bytes{ParseHex(seed_hex)};
+    std::copy(seed_bytes.begin(), seed_bytes.end(), seed256.begin());
+    std::vector<unsigned char> pk;
+    mldsa65::SecretKey sk;
+    BOOST_REQUIRE(PQKeyFromSeed(seed256, pk, sk));
+    BOOST_CHECK(Parse("pqmulti(1,mldsaseed(" + seed_hex + ")," + HexStr(pk) + ")", keys, error).empty());
+    // Different keys still work.
+    auto ok{Parse("pqmulti(2," + xprv + "/1/*," + xprv + "/2/*)", keys, error)};
+    BOOST_REQUIRE_MESSAGE(ok.size() == 1, error);
+    BOOST_CHECK(ok[0]->Expand(0, keys, scripts, out));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

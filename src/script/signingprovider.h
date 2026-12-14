@@ -8,6 +8,7 @@
 
 #include <addresstype.h>
 #include <attributes.h>
+#include <crypto/mldsa.h>
 #include <key.h>
 #include <pubkey.h>
 #include <script/keyorigin.h>
@@ -375,6 +376,6 @@ CKeyID PQRawKeyID(std::span<const unsigned char> pq_pubkey);
  */
 uint256 PQSeedFromKeys(const CKey& root, const CKey& key);
 /** The ML-DSA-65 key pair for a seed from PQSeedFromKeys. */
-bool PQKeyFromSeed(const uint256& seed, std::vector<unsigned char>& pq_pubkey, std::vector<unsigned char>& pq_secret);
+bool PQKeyFromSeed(const uint256& seed, std::vector<unsigned char>& pq_pubkey, mldsa65::SecretKey& pq_secret);
 
 #endif // BITCOIN_SCRIPT_SIGNINGPROVIDER_H

@@ -338,7 +338,7 @@ static std::vector<unsigned char> ReadPQPublicKey(const fs::path& path)
     return *pubkey;
 }
 
-static void DerivePQKey(std::span<const unsigned char> seed, std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seckey)
+static void DerivePQKey(std::span<const unsigned char> seed, std::vector<unsigned char>& pubkey, mldsa65::SecretKey& seckey)
 {
     if (!mldsa65::KeyPairFromSeed(seed, pubkey, seckey)) throw std::runtime_error("ML-DSA-65 key generation failed");
 }
@@ -380,7 +380,8 @@ static int PQKeyGenerate(const std::vector<std::string>& args, std::string& strP
         return EXIT_FAILURE;
     }
 
-    std::vector<unsigned char> seed(mldsa65::SEED_SIZE), pubkey, seckey;
+    std::vector<unsigned char> seed(mldsa65::SEED_SIZE), pubkey;
+    mldsa65::SecretKey seckey;
     GetStrongRandBytes(seed); // OS randomness, mixed with hardware and timing entropy
     DerivePQKey(seed, pubkey, seckey);
     memory_cleanse(seckey.data(), seckey.size());
@@ -422,7 +423,8 @@ static int PQKeyShow(const std::vector<std::string>& args, std::string& strPrint
         strPrint = "pqkey-show needs one argument: <secret-key-file>";
         return EXIT_FAILURE;
     }
-    std::vector<unsigned char> seed{ReadPQSeed(fs::u8path(args[0]))}, pubkey, seckey;
+    std::vector<unsigned char> seed{ReadPQSeed(fs::u8path(args[0]))}, pubkey;
+    mldsa65::SecretKey seckey;
     DerivePQKey(seed, pubkey, seckey);
     memory_cleanse(seed.data(), seed.size());
     memory_cleanse(seckey.data(), seckey.size());
@@ -455,7 +457,8 @@ static int PQKeySign(const std::vector<std::string>& args, std::string& strPrint
         strPrint = "error: the signature hash must be 64 hex characters";
         return EXIT_FAILURE;
     }
-    std::vector<unsigned char> seed{ReadPQSeed(fs::u8path(args[0]))}, pubkey, seckey;
+    std::vector<unsigned char> seed{ReadPQSeed(fs::u8path(args[0]))}, pubkey;
+    mldsa65::SecretKey seckey;
     DerivePQKey(seed, pubkey, seckey);
     memory_cleanse(seed.data(), seed.size());
 
@@ -483,7 +486,8 @@ static int DevFundWalletDescriptor(const std::vector<std::string>& args, std::st
         return EXIT_FAILURE;
     }
     auto seed{ReadPQSeed(fs::u8path(args[0]))};
-    std::vector<unsigned char> own_pub, own_sec;
+    std::vector<unsigned char> own_pub;
+    mldsa65::SecretKey own_sec;
     DerivePQKey(seed, own_pub, own_sec);
     memory_cleanse(own_sec.data(), own_sec.size());
     std::vector<std::vector<unsigned char>> others{ReadPQPublicKey(fs::u8path(args[1])), ReadPQPublicKey(fs::u8path(args[2]))};

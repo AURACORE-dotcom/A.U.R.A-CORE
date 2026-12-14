@@ -1112,12 +1112,9 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         // AURA: on chains that only accept quantum-safe outputs, refuse other addresses up front
         // (the network would reject the transaction).
         if (Params().GetConsensus().fPostQuantumOutputsOnly) {
-            const CScript script{GetScriptForDestination(recipient.dest)};
-            int version;
-            std::vector<unsigned char> program;
-            const bool safe{(!script.empty() && script[0] == OP_RETURN) ||
-                            (script.IsWitnessProgram(version, program) && (version >= 2 || CScript::IsPayToAnchor(version, program)))};
-            if (!safe) {
+            // Only outputs that can be spent later: a 32-byte witness v2 program (or data/anchor).
+            // Other witness versions and lengths are allowed by consensus but anyone could take them.
+            if (!IsSpendableQuantumSafeOutput(GetScriptForDestination(recipient.dest))) {
                 return util::Error{_("This network only accepts quantum-safe addresses (witness v2, ML-DSA-65); the address you are paying is not one")};
             }
         }

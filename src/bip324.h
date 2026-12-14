@@ -64,6 +64,9 @@ private:
      *  key (after GenerateKemKeyPair). Responder: the ML-KEM ciphertext (after InitializeHybrid). */
     std::vector<std::byte> m_our_kem_data;
 
+    /** Hybrid mode: wipe and release the ML-KEM secret key and entropy (once InitializeHybrid ends). */
+    void WipeKemSecrets() noexcept;
+
     /** Derive all session keys from the input keying material. */
     void DeriveKeys(std::span<const std::byte> ikm, const std::string& salt, bool initiator, bool self_decrypt) noexcept;
 
@@ -92,6 +95,10 @@ public:
 
     /** Whether this is a hybrid (post-quantum) cipher. */
     bool IsHybrid() const noexcept { return m_hybrid; }
+
+    /** Hybrid mode: whether ML-KEM secret material (entropy or decapsulation key) is still held.
+     *  False once InitializeHybrid has returned, whether it succeeded or not (testing only). */
+    bool HasKemSecrets() const noexcept { return !m_kem_entropy.empty() || !m_kem_secret_key.empty(); }
 
     /** Hybrid mode, initiator only: create our ML-KEM-768 key pair (before Initialize). */
     void GenerateKemKeyPair() noexcept;

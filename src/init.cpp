@@ -2471,7 +2471,7 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
         const CTxDestination dest{DecodeDestination(*mine_address)};
         if (!IsValidDestination(dest)) return InitError(strprintf(_("Invalid -mineaddress: '%s'"), *mine_address));
         const CScript script{GetScriptForDestination(dest)};
-        if (chainman.GetConsensus().fPostQuantumOutputsOnly && !IsQuantumSafeOutput(script)) {
+        if (chainman.GetConsensus().fPostQuantumOutputsOnly && !IsSpendableQuantumSafeOutput(script)) {
             return InitError(strprintf(_("-mineaddress must be a quantum-safe (witness v2) address on this chain: '%s'"), *mine_address));
         }
         const int64_t threads{args.GetIntArg("-minethreads", node::DEFAULT_MINE_THREADS)};

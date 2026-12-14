@@ -200,7 +200,7 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t&
 
 static UniValue generateBlocks(ChainstateManager& chainman, node::BlockTemplateManager& block_template_manager, const CScript& coinbase_output_script, int nGenerate, uint64_t nMaxTries)
 {
-    if (chainman.GetConsensus().fPostQuantumOutputsOnly && !IsQuantumSafeOutput(coinbase_output_script)) {
+    if (chainman.GetConsensus().fPostQuantumOutputsOnly && !IsSpendableQuantumSafeOutput(coinbase_output_script)) {
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "This chain only pays quantum-safe outputs: use a witness v2 (ML-DSA-65) address");
     }
     UniValue blockHashes(UniValue::VARR);
@@ -505,7 +505,7 @@ static RPCMethod setmining()
     const CTxDestination dest{DecodeDestination(address)};
     if (!IsValidDestination(dest)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Error: Invalid address");
     const CScript script{GetScriptForDestination(dest)};
-    if (chainman.GetConsensus().fPostQuantumOutputsOnly && !IsQuantumSafeOutput(script)) {
+    if (chainman.GetConsensus().fPostQuantumOutputsOnly && !IsSpendableQuantumSafeOutput(script)) {
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "This chain only pays quantum-safe outputs: use a witness v2 (ML-DSA-65) address");
     }
     const int64_t threads{request.params[2].isNull() ? 0 : request.params[2].getInt<int64_t>()};
