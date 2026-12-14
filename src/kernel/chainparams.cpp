@@ -176,7 +176,7 @@ static std::vector<unsigned char> AuraDevFundScript(const std::array<const char*
 
 /**
  * AURA genesis block. Its coinbase pays to an unspendable OP_RETURN output.
- * The timestamp text should be replaced with a real headline of launch day before mainnet.
+ * Mainnet carries a headline of launch day (14 Dec 2026).
  */
 static CBlock CreateAuraGenesisBlock(const char* pszTimestamp, uint32_t nTime, uint32_t nNonce, uint32_t nBits, int32_t nVersion, const CAmount& genesisReward)
 {
@@ -186,7 +186,7 @@ static CBlock CreateAuraGenesisBlock(const char* pszTimestamp, uint32_t nTime, u
 
 static CBlock CreateAuraGenesisBlock(uint32_t nTime, uint32_t nNonce, uint32_t nBits, int32_t nVersion, const CAmount& genesisReward)
 {
-    return CreateAuraGenesisBlock("AURA 03/Dec/2026 Money capped at 70 million, mined by everyone", nTime, nNonce, nBits, nVersion, genesisReward);
+    return CreateAuraGenesisBlock("The Hindu 14/Dec/2026 Microsoft Azure disruption: services restored after storage outage", nTime, nNonce, nBits, nVersion, genesisReward);
 }
 
 void CChainParams::ApplyDeploymentOptions(const DeploymentOptions& opts)
@@ -287,10 +287,10 @@ public:
         m_assumed_blockchain_size = 1;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateAuraGenesisBlock(1796256000, 2302, 0x1f00ffff, 1, 40 * COIN);
+        genesis = CreateAuraGenesisBlock(1797255600, 7277, 0x1f00ffff, 1, 40 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256{"d25ecd5e89644e6497e7154bdd54341ef3ce559a80f9f0a80f5b8f650585b22d"});
-        assert(genesis.hashMerkleRoot == uint256{"48198a3eb0818a279189a8243b2121eb223e956fef257cf5c76db3d83768c06d"});
+        assert(consensus.hashGenesisBlock == uint256{"ab811cb783e4826ad404a188026ddfe59ca5ab70f86b49727e1ae7183d9aeb95"});
+        assert(genesis.hashMerkleRoot == uint256{"99886b9d4ebebc80c9d97ac8664abe1b44111d6cd5092191ef2a78e71936b29a"});
 
         // Fixed seeds: the project's seed servers (contrib/seeds/nodes_main.txt). No DNS seeds yet.
         vSeeds.clear();

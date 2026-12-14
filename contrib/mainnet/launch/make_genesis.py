@@ -21,10 +21,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 NBITS = 0x1f00ffff
 REWARD = 40 * 100_000_000
-CUR = dict(time=1796256000, nonce=2302,
-           headline="AURA 03/Dec/2026 Money capped at 70 million, mined by everyone",
-           hash="d25ecd5e89644e6497e7154bdd54341ef3ce559a80f9f0a80f5b8f650585b22d",
-           merkle="48198a3eb0818a279189a8243b2121eb223e956fef257cf5c76db3d83768c06d")
+CUR = dict(time=1797255600, nonce=7277,
+           headline="The Hindu 14/Dec/2026 Microsoft Azure disruption: services restored after storage outage",
+           hash="ab811cb783e4826ad404a188026ddfe59ca5ab70f86b49727e1ae7183d9aeb95",
+           merkle="99886b9d4ebebc80c9d97ac8664abe1b44111d6cd5092191ef2a78e71936b29a")
 
 def dsha(b): return hashlib.sha256(hashlib.sha256(b).digest()).digest()
 def cs(n):
@@ -86,8 +86,9 @@ def main():
         return
     if not (o.time and o.headline):
         a.error("--time and --headline are needed")
-    if len(o.headline.encode()) > 75 or '"' in o.headline or "\\" in o.headline:
-        a.error("headline: at most 75 bytes, no quotes or backslashes")
+    # Coinbase scriptSig is at most 100 bytes: 7 bytes of prefix + 2-byte push + text.
+    if len(o.headline.encode()) > 91 or '"' in o.headline or "\\" in o.headline:
+        a.error("headline: at most 91 bytes, no quotes or backslashes")
     nonce = o.nonce if o.nonce is not None else grind(o.grinder, o.headline, o.time)
     m, h = build(o.headline, o.time, nonce)
     print(f"time {o.time} nonce {nonce}\nhash {h}\nmerkle {m}\nheadline {o.headline}")
