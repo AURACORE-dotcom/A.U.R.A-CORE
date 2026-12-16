@@ -337,6 +337,16 @@ bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
             const auto& stack = tx.vin[i].scriptWitness;
             if (stack.back().size() > MAX_STANDARD_PQ_SCRIPT_SIZE) return false;
             if (stack.size() - 1 > MAX_STANDARD_PQ_STACK_ITEMS) return false;
+            // Bound the hashing a script can do over large stack items (see MAX_STANDARD_PQ_SCRIPT_HASH_OPS).
+            const CScript pq_script(stack.back().begin(), stack.back().end());
+            unsigned int hash_ops{0};
+            opcodetype opcode;
+            for (CScript::const_iterator pc{pq_script.begin()}; pc < pq_script.end();) {
+                if (!pq_script.GetOp(pc, opcode)) return false;
+                if (opcode == OP_RIPEMD160 || opcode == OP_SHA1 || opcode == OP_SHA256 || opcode == OP_HASH160 || opcode == OP_HASH256) {
+                    if (++hash_ops > MAX_STANDARD_PQ_SCRIPT_HASH_OPS) return false;
+                }
+            }
             for (const auto& item : stack | std::views::take(stack.size() - 1)) {
                 if (item.size() > MAX_STANDARD_PQ_STACK_ITEM_SIZE) return false;
             }

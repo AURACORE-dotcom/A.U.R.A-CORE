@@ -77,6 +77,12 @@ only in proportion to valid work it has already seen:
   known and valid, nBits matches LWMA exactly, the timestamp is after the
   median of the last 11 blocks and at most 10 minutes ahead, and the chain it
   extends has enough work. This also pins the RandomX key to the current week.
+- Headers the node already has in its block index are never hashed again
+  (their proof of work was checked when they were accepted, and replaying them
+  costs a peer nothing). A headers message that doesn't connect to the block
+  index is answered with `getheaders` and not hashed. For one that does, the
+  free checks above (exact nBits, timestamp) apply to the first header the
+  node doesn't have yet, before any hashing.
 
 Measured (test `p2p_aura_randomx_dos.py`): 60 forged headers spread over 60
 key epochs used to keep a node busy for 33 seconds (a full 2,000-header

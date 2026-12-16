@@ -220,6 +220,9 @@ ExecStart=/usr/bin/python3 -I /opt/aura-explorer/aura-explorer.py --network main
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
+# Keep the explorer from taking the node down with it on a small server.
+MemoryMax=256M
+TasksMax=128
 Restart=always
 RestartSec=10
 ProtectSystem=strict

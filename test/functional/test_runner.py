@@ -314,6 +314,8 @@ BASE_SCRIPTS = [
     'wallet_aura_devfund.py',
     'feature_aura_attacks.py',
     'p2p_aura_randomx_dos.py',
+    'p2p_aura_known_headers_dos.py',
+    'feature_aura_hash_cost.py',
     'feature_aura_timestamp_attacks.py',
     'feature_aura_randomx.py',
     'p2p_mutated_blocks.py',

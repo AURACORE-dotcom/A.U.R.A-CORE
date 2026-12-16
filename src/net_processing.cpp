@@ -738,12 +738,12 @@ private:
         EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex, !m_headers_presync_mutex, g_msgproc_mutex);
     /** Various helpers for headers processing, invoked by ProcessHeadersMessage() */
     /** Return true if headers are continuous and have valid proof-of-work (DoS points assigned on failure) */
-    bool CheckHeadersPoW(const std::vector<CBlockHeader>& headers, Peer& peer);
-    /** AURA: what to do with a headers message before any RandomX hashing. */
-    enum class HeadersPreCheck { HASH, STOP };
+    bool CheckHeadersPoW(const std::vector<CBlockHeader>& headers, Peer& peer, size_t known_prefix = 0);
     /** AURA (RandomX chains): free checks before hashing a headers message (see ProcessHeadersMessage).
-     *  STOP means the message was handled (punished, ignored or answered with getheaders). */
-    HeadersPreCheck PreCheckRandomXHeaders(CNode& pfrom, Peer& peer, const std::vector<CBlockHeader>& headers)
+     *  Returns how many leading headers are already in our block index (their proof of work was
+     *  checked when they were accepted, so they are not hashed again), or nullopt if the message
+     *  was handled here (punished, ignored or answered with getheaders). */
+    std::optional<size_t> PreCheckRandomXHeaders(CNode& pfrom, Peer& peer, const std::vector<CBlockHeader>& headers)
         EXCLUSIVE_LOCKS_REQUIRED(!cs_main, !peer.m_headers_sync_mutex, g_msgproc_mutex);
     /** Calculate an anti-DoS work threshold for headers chains */
     arith_uint256 GetAntiDoSWorkThreshold();
@@ -2867,45 +2867,53 @@ void PeerManagerImpl::SendBlockTransactions(CNode& pfrom, Peer& peer, const CBlo
     MakeAndPushMessage(pfrom, NetMsgType::BLOCKTXN, resp);
 }
 
-PeerManagerImpl::HeadersPreCheck PeerManagerImpl::PreCheckRandomXHeaders(CNode& pfrom, Peer& peer, const std::vector<CBlockHeader>& headers)
+std::optional<size_t> PeerManagerImpl::PreCheckRandomXHeaders(CNode& pfrom, Peer& peer, const std::vector<CBlockHeader>& headers)
 {
     if (!CheckHeadersAreContinuous(headers)) {
         Misbehaving(peer, "non-continuous headers sequence");
-        return HeadersPreCheck::STOP;
+        return std::nullopt;
     }
-    const CBlockHeader& first{headers.front()};
     {
         LOCK(cs_main);
+        // Headers we already have cost nothing to replay (they are public), so they prove
+        // nothing about the sender and must not be hashed again: their proof of work was
+        // checked when we first accepted them. The free checks below apply to the first
+        // header we don't have yet, whose parent is then the last known one.
+        size_t known{0};
+        while (known < headers.size() && m_chainman.m_blockman.LookupBlockIndex(headers[known].GetHash())) ++known;
+        if (known == headers.size()) return known;
+        const CBlockHeader& first{headers[known]};
         if (const CBlockIndex* prev{m_chainman.m_blockman.LookupBlockIndex(first.hashPrevBlock)}) {
             const Consensus::Params& consensus{m_chainparams.GetConsensus()};
             if (first.nBits != GetNextWorkRequired(prev, &first, consensus)) {
                 Misbehaving(peer, "header with incorrect difficulty");
-                return HeadersPreCheck::STOP;
+                return std::nullopt;
             }
             if (first.GetBlockTime() <= prev->GetMedianTimePast()) {
                 Misbehaving(peer, "header with timestamp too early");
-                return HeadersPreCheck::STOP;
+                return std::nullopt;
             }
             if (first.Time() > NodeClock::now() + std::chrono::seconds{consensus.nMaxFutureBlockTime}) {
                 // Not punished: our clock may be behind (as for "time-too-new" in validation).
-                LogDebug(BCLog::NET, "ignoring headers from peer=%d: first header %s is too far in the future\n",
+                LogDebug(BCLog::NET, "ignoring headers from peer=%d: first new header %s is too far in the future\n",
                          pfrom.GetId(), first.GetHash().ToString());
-                return HeadersPreCheck::STOP;
+                return std::nullopt;
             }
-            return HeadersPreCheck::HASH;
+            return known;
         }
+        Assume(known == 0); // a known header's successor connects to it
     }
     // The first header doesn't connect to our block index. Unless it continues a low-work
     // headers sync with this peer (whose state needs proof-of-work-checked headers), these
     // headers are only answered with a getheaders below, so skip the expensive hashing.
-    if (WITH_LOCK(peer.m_headers_sync_mutex, return peer.m_headers_sync != nullptr)) return HeadersPreCheck::HASH;
+    if (WITH_LOCK(peer.m_headers_sync_mutex, return peer.m_headers_sync != nullptr)) return 0;
     LogDebug(BCLog::NET, "headers from peer=%d don't connect (first %s); not checking their proof of work\n",
-             pfrom.GetId(), first.GetHash().ToString());
+             pfrom.GetId(), headers.front().GetHash().ToString());
     HandleUnconnectingHeaders(pfrom, peer, headers);
-    return HeadersPreCheck::STOP;
+    return std::nullopt;
 }
 
-bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, Peer& peer)
+bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, Peer& peer, size_t known_prefix)
 {
     // Are these headers connected to each other? (AURA: checked first, because it is
     // free and RandomX proof of work is not.)
@@ -2914,8 +2922,9 @@ bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, 
         return false;
     }
 
-    // Do these headers have proof-of-work matching what's claimed?
-    if (!HasValidProofOfWork(headers, m_chainparams.GetConsensus())) {
+    // Do these headers have proof-of-work matching what's claimed? (AURA: not re-checked for
+    // a leading run of headers already in our block index, see PreCheckRandomXHeaders.)
+    if (!HasValidProofOfWork(std::span{headers}.subspan(std::min(known_prefix, headers.size())), m_chainparams.GetConsensus())) {
         Misbehaving(peer, "header with invalid proof of work");
         return false;
     }
@@ -3289,19 +3298,24 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     //   headers sync with this peer) are not processed at all below, only answered with a
     //   getheaders, so don't hash them either;
     // - for headers that do connect, the first one must have the exact difficulty and a
-    //   timestamp the chain allows (both consensus rules, checked here earlier than usual).
+    //   timestamp the chain allows (both consensus rules, checked here earlier than usual);
+    // - headers already in our block index are not hashed again, and the checks above
+    //   apply to the first header we don't have (a replayed known header proves nothing).
     // Together with the chunked checking in CheckHeadersProofOfWork, a peer can't make us
     // hash more than about twice the valid work it sends.
+    // Headers already in our block index are not hashed again (replaying them is free).
+    size_t known_prefix{0};
     if (m_chainparams.GetConsensus().fPowRandomX) {
-        const auto first_header_check{PreCheckRandomXHeaders(pfrom, peer, headers)};
-        if (first_header_check != HeadersPreCheck::HASH) return;
+        const auto pre_check{PreCheckRandomXHeaders(pfrom, peer, headers)};
+        if (!pre_check) return;
+        known_prefix = *pre_check;
     }
 
     // Before we do any processing, make sure these pass basic sanity checks.
     // We'll rely on headers having valid proof-of-work further down, as an
     // anti-DoS criteria (note: this check is required before passing any
     // headers into HeadersSyncState).
-    if (!CheckHeadersPoW(headers, peer)) {
+    if (!CheckHeadersPoW(headers, peer, known_prefix)) {
         // Misbehaving() calls are handled within CheckHeadersPoW(), so we can
         // just return. (Note that even if a header is announced via compact
         // block, the header itself should be valid, so this type of error can

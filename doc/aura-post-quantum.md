@@ -76,6 +76,7 @@ protocol's use of the same key.
 | Witness script | 8,000 bytes (fits a 4-of-4; a 5-key script is consensus-valid but not relayed) |
 | Each argument | 3,310 bytes |
 | Number of arguments | 100 |
+| Hashing opcodes (OP_RIPEMD160, OP_SHA1, OP_SHA256, OP_HASH160, OP_HASH256) | 16 per script (stops scripts that re-hash large items; consensus has no such limit) |
 
 Sizes in practice: a 1-of-1 spend is about 1,350 vbytes, and a 2-of-3 spend
 about 3,220 vbytes (a Bitcoin P2WPKH spend is about 68). Fees per transaction

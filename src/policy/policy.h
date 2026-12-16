@@ -68,6 +68,12 @@ inline constexpr unsigned int MAX_STANDARD_PQ_SCRIPT_SIZE{8000};
 inline constexpr unsigned int MAX_STANDARD_PQ_STACK_ITEM_SIZE{3310};
 /** AURA: the maximum number of witness v2 script arguments in a standard spend */
 inline constexpr unsigned int MAX_STANDARD_PQ_STACK_ITEMS{100};
+/** AURA: the maximum number of hashing opcodes (OP_RIPEMD160, OP_SHA1, OP_SHA256, OP_HASH160,
+ * OP_HASH256) in a standard witness v2 script. Witness v2 has no opcode limit and standard stack
+ * items of up to 3,310 bytes, so without this a script of repeated OP_DUP OP_RIPEMD160 OP_DROP
+ * makes one standard transaction hash ~280 MB (over a second of CPU to check). Scripts have no
+ * loops, so this bounds the hashing work. Real scripts (signatures, hash locks) need a few. */
+inline constexpr unsigned int MAX_STANDARD_PQ_SCRIPT_HASH_OPS{16};
 /** The maximum size of a standard ScriptSig */
 inline constexpr unsigned int MAX_STANDARD_SCRIPTSIG_SIZE{1650};
 /** Min feerate for defining dust.

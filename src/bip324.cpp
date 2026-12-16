@@ -119,10 +119,12 @@ bool BIP324Cipher::InitializeHybrid(const EllSwiftPubKey& their_pubkey, std::spa
 
 void BIP324Cipher::WipeKemSecrets() noexcept
 {
-    memory_cleanse(m_kem_secret_key.data(), m_kem_secret_key.size());
+    // (memory_cleanse is memset: never pass it the null pointer of an empty vector, e.g. a
+    // responder's secret key, which it never has. Found by UBSan.)
+    if (!m_kem_secret_key.empty()) memory_cleanse(m_kem_secret_key.data(), m_kem_secret_key.size());
     m_kem_secret_key.clear();
     m_kem_secret_key.shrink_to_fit();
-    memory_cleanse(m_kem_entropy.data(), m_kem_entropy.size());
+    if (!m_kem_entropy.empty()) memory_cleanse(m_kem_entropy.data(), m_kem_entropy.size());
     m_kem_entropy.clear();
     m_kem_entropy.shrink_to_fit();
 }
