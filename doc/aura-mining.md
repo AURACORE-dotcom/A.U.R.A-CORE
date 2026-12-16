@@ -97,6 +97,23 @@ A pool builds Monero-style stratum jobs from `getblocktemplate {"rules":["segwit
 and can serve as a reference. `test/functional/feature_aura_stratum.py` checks
 it against a node.
 
+## Spending many rewards
+
+Every block you mine is a separate 36 AURA coin in your wallet, and each one
+adds about 3.4 KB (one ML-DSA-65 signature) when you spend it. One payment can
+use roughly 120 of them, about 4,300 AURA. For a bigger payment the wallet says
+"The inputs size exceeds the maximum weight". Combine your coins first by
+paying yourself in parts:
+
+```
+ADDR=$(aura-cli -rpcwallet=node getnewaddress)
+aura-cli -rpcwallet=node walletpassphrase "your passphrase" 60   # if the wallet is locked
+aura-cli -rpcwallet=node sendtoaddress $ADDR 4000
+```
+
+Each part costs a small network fee. AURA Pay has a "Combine coins" button that
+does the same.
+
 ## Numbers
 
 - Block time is 2.5 minutes, and difficulty adjusts every block.
