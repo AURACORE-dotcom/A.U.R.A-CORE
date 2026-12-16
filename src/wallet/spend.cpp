@@ -1129,6 +1129,17 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         }
     }
 
+    // AURA: change must be quantum-safe too, whether it goes to a chosen address or a new one.
+    if (Params().GetConsensus().fPostQuantumOutputsOnly) {
+        if (coin_control.m_change_type && *coin_control.m_change_type != OutputType::PQ) {
+            return util::Error{QuantumSafeOnlyAddressError(*coin_control.m_change_type)};
+        }
+        if (!std::get_if<CNoDestination>(&coin_control.destChange) &&
+            !IsSpendableQuantumSafeOutput(GetScriptForDestination(coin_control.destChange))) {
+            return util::Error{_("This network only accepts quantum-safe addresses (witness v2, ML-DSA-65); the change address is not one")};
+        }
+    }
+
     // Create change script that will be used if we need change
     CScript scriptChange;
     bilingual_str error; // possible error str

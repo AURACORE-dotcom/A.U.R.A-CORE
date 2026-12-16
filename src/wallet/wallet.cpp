@@ -2398,9 +2398,18 @@ bool CWallet::TopUpKeyPool(unsigned int kpSize)
     return res;
 }
 
+bilingual_str QuantumSafeOnlyAddressError(OutputType type)
+{
+    return strprintf(_("This network only accepts quantum-safe addresses, so the wallet can't make a '%s' address. Use address type 'pq' (the default)."),
+                     FormatOutputType(type));
+}
+
 util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, const std::string& label)
 {
     LOCK(cs_wallet);
+    if (Params().GetConsensus().fPostQuantumOutputsOnly && type != OutputType::PQ) {
+        return util::Error{QuantumSafeOnlyAddressError(type)};
+    }
     auto spk_man = GetScriptPubKeyMan(type, /*internal=*/false);
     if (!spk_man) {
         return util::Error{strprintf(_("Error: No %s addresses available."), FormatOutputType(type))};
@@ -2417,6 +2426,9 @@ util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, c
 util::Result<CTxDestination> CWallet::GetNewChangeDestination(const OutputType type)
 {
     LOCK(cs_wallet);
+    if (Params().GetConsensus().fPostQuantumOutputsOnly && type != OutputType::PQ) {
+        return util::Error{QuantumSafeOnlyAddressError(type)};
+    }
 
     ReserveDestination reservedest(this, type);
     auto op_dest = reservedest.GetReservedDestination(true);
@@ -2738,6 +2750,11 @@ bool CWallet::LoadWalletArgs(std::shared_ptr<CWallet> wallet, const WalletContex
             return false;
         }
         wallet->m_default_address_type = parsed.value();
+        if (Params().GetConsensus().fPostQuantumOutputsOnly && *parsed != OutputType::PQ) {
+            warnings.push_back(strprintf(_("-addresstype=%s is ignored: this network only accepts quantum-safe addresses, so the wallet uses 'pq'."), args.GetArg("-addresstype", "")));
+            wallet->m_default_address_type = OutputType::PQ;
+        }
+        if (Params().GetConsensus().fPostQuantumOutputsOnly && args.GetArg("-changetype", "").empty()) wallet->m_default_change_type = OutputType::PQ;
     } else if (Params().GetConsensus().fPostQuantumOutputsOnly) {
         // AURA: chains that only accept quantum-safe outputs default to witness v2 addresses and change.
         wallet->m_default_address_type = OutputType::PQ;
@@ -2751,6 +2768,10 @@ bool CWallet::LoadWalletArgs(std::shared_ptr<CWallet> wallet, const WalletContex
             return false;
         }
         wallet->m_default_change_type = parsed.value();
+        if (Params().GetConsensus().fPostQuantumOutputsOnly && *parsed != OutputType::PQ) {
+            warnings.push_back(strprintf(_("-changetype=%s is ignored: this network only accepts quantum-safe addresses, so the wallet uses 'pq'."), args.GetArg("-changetype", "")));
+            wallet->m_default_change_type = OutputType::PQ;
+        }
     }
 
     if (const auto arg{args.GetArg("-mintxfee")}) {
@@ -2886,6 +2907,13 @@ std::shared_ptr<CWallet> CWallet::CreateNew(WalletContext& context, const std::s
     const auto start{SteadyClock::now()};
     // TODO: Can't use std::make_shared because we need a custom deleter but
     // should be possible to use std::allocate_shared.
+    // AURA: external signers (hardware wallets) only make classical addresses today, which a
+    // quantum-safe-only network can't pay.
+    if ((wallet_creation_flags & WALLET_FLAG_EXTERNAL_SIGNER) && Params().GetConsensus().fPostQuantumOutputsOnly) {
+        error = _("External signers (hardware wallets) can't be used on this network yet: they don't make quantum-safe addresses.");
+        return nullptr;
+    }
+
     std::shared_ptr<CWallet> walletInstance(new CWallet(chain, name, std::move(database)), FlushAndDeleteWallet);
 
     if (!LoadWalletArgs(walletInstance, context, error, warnings)) {
@@ -2968,6 +2996,24 @@ std::shared_ptr<CWallet> CWallet::LoadExisting(WalletContext& context, const std
         }
     }
 
+    if (Params().GetConsensus().fPostQuantumOutputsOnly) {
+        LOCK(walletInstance->cs_wallet);
+        bool has_pq{false}, has_classical{false};
+        for (bool internal : {false, true}) {
+            for (OutputType t : WalletOutputTypes()) {
+                if (!walletInstance->GetScriptPubKeyMan(t, internal)) continue;
+                (t == OutputType::PQ ? has_pq : has_classical) = true;
+            }
+        }
+        if (has_classical) {
+            bilingual_str warning{strprintf(_("Wallet {%s} also has old non-quantum-safe address types (legacy, p2sh-segwit, bech32, bech32m). "
+                                              "This network can't pay those addresses, so the wallet only hands out quantum-safe 'pq' addresses."),
+                                            walletFile)};
+            if (!has_pq) warning += Untranslated(" ") + _("This wallet has no quantum-safe keys: create a new wallet to receive AURA.");
+            warnings.push_back(warning);
+        }
+    }
+
     walletInstance->WalletLogPrintf("Wallet completed loading in %15dms", Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
 
     // Try to top up keypool. No-op if the wallet is locked.
@@ -2999,7 +3045,7 @@ bool CWallet::AttachChain(const std::shared_ptr<CWallet>& walletInstance, interf
             // Wallet is assumed to be from another chain, if genesis block in the active
             // chain differs from the genesis block known to the wallet.
             if (chain.getBlockHash(0) != locator.vHave.back()) {
-                error = Untranslated("Wallet files should not be reused across chains. Restart bitcoind with -walletcrosschain to override.");
+                error = Untranslated("Wallet files should not be reused across chains. Restart aurad with -walletcrosschain to override.");
                 return false;
             }
         }
@@ -3372,8 +3418,12 @@ DescriptorScriptPubKeyMan& CWallet::SetupDescriptorScriptPubKeyMan(WalletBatch& 
 void CWallet::SetupDescriptorScriptPubKeyMans(WalletBatch& batch, const CExtKey& master_key)
 {
     AssertLockHeld(cs_wallet);
+    // AURA: on chains that only accept quantum-safe outputs, new wallets get only quantum-safe
+    // (witness v2, ML-DSA-65) descriptors, so they can never hand out an address nobody can pay.
+    const std::vector<OutputType> types{Params().GetConsensus().fPostQuantumOutputsOnly ?
+                                            std::vector<OutputType>{OutputType::PQ} : WalletOutputTypes()};
     for (bool internal : {false, true}) {
-        for (OutputType t : WalletOutputTypes()) {
+        for (OutputType t : types) {
             SetupDescriptorScriptPubKeyMan(batch, master_key, t, internal);
         }
     }

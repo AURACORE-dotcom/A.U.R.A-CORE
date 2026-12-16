@@ -3,6 +3,8 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <chain.h>
+#include <chainparams.h>
+#include <policy/policy.h>
 #include <wallet/imports.h>
 #include <wallet/scan.h>
 
@@ -145,6 +147,20 @@ ImportResult ImportDescriptor(CWallet& wallet, const ImportDescriptorRequest& re
                 "Cannot expand descriptor. Probably because of hardened derivations without private keys provided",
                 warnings
             );
+        }
+
+        // AURA: on chains that only accept quantum-safe outputs, a descriptor for any other kind of
+        // address could never receive coins, so it is refused rather than shown as a usable address.
+        if (Params().GetConsensus().fPostQuantumOutputsOnly) {
+            for (const CScript& script : scripts) {
+                if (!IsSpendableQuantumSafeOutput(script)) {
+                    return ImportResult(
+                        WalletErrorCode::InvalidDescriptor,
+                        "This network only accepts quantum-safe addresses: only pq(...) and pqmulti(...) descriptors can be imported",
+                        warnings
+                    );
+                }
+            }
         }
 
         for (const auto& w : parsed_desc->Warnings()) {
@@ -313,7 +329,7 @@ std::vector<ImportResult> ProcessDescriptorsImport(CWallet& wallet,
                         timestamp, scanned_time - TIMESTAMP_WINDOW - 1, TIMESTAMP_WINDOW);
                     if (wallet.chain().havePruned()) {
                         error_msg += strprintf(" This error could be caused by pruning or data corruption "
-                            "(see bitcoind log for details) and could be dealt with by downloading and "
+                            "(see aurad log for details) and could be dealt with by downloading and "
                             "rescanning the relevant blocks (see -reindex option and rescanblockchain RPC).");
                     } else if (wallet.chain().hasAssumedValidChain()) {
                         error_msg += strprintf(" This error is likely caused by an in-progress assumeutxo "

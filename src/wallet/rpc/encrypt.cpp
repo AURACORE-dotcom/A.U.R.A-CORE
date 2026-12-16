@@ -16,7 +16,7 @@ RPCMethod walletpassphrase()
     return RPCMethod{
         "walletpassphrase",
         "Stores the wallet decryption key in memory for 'timeout' seconds.\n"
-                "This is needed prior to performing transactions related to private keys such as sending bitcoins\n"
+                "This is needed prior to performing transactions related to private keys such as sending AURA\n"
             "\nNote:\n"
             "Issuing the walletpassphrase command while the wallet is already unlocked will set a new unlock\n"
             "time that overrides the old one.\n",
@@ -204,7 +204,7 @@ RPCMethod encryptwallet()
 {
     return RPCMethod{
         "encryptwallet",
-        "(DEPRECATED) This feature will be removed in a future major release. New wallets can be created with encryption enabled, but encrypting existing wallets is discouraged. Start bitcoind with the `-deprecatedrpc=encryptwallet` option in order to use this.\n"
+        "(DEPRECATED) This feature will be removed in a future major release. New wallets can be created with encryption enabled, but encrypting existing wallets is discouraged. Start aurad with the `-deprecatedrpc=encryptwallet` option in order to use this.\n"
         "Encrypts the wallet with 'passphrase'. This is for first time encryption.\n"
         "After this, any calls that interact with private keys such as sending or signing \n"
         "will require the passphrase to be set prior to making these calls.\n"
@@ -221,7 +221,7 @@ RPCMethod encryptwallet()
                 RPCExamples{
             "\nEncrypt your wallet\n"
             + HelpExampleCli("encryptwallet", "\"my pass phrase\"") +
-            "\nNow set the passphrase to use the wallet, such as for signing or sending bitcoin\n"
+            "\nNow set the passphrase to use the wallet, such as for signing or sending AURA\n"
             + HelpExampleCli("walletpassphrase", "\"my pass phrase\"") +
             "\nNow we can do something like sign\n"
             + HelpExampleCli("signmessage", "\"address\" \"test message\"") +
@@ -236,7 +236,7 @@ RPCMethod encryptwallet()
     if (!pwallet) return UniValue::VNULL;
 
     if (!pwallet->chain().rpcEnableDeprecated("encryptwallet")) {
-        throw JSONRPCError(RPC_METHOD_DEPRECATED, "DEPRECATION WARNING: This feature will be removed in a future major release. New wallets can be created with encryption enabled, but encrypting existing wallets is discouraged. Start bitcoind with the `-deprecatedrpc=encryptwallet` option in order to use this.\n");
+        throw JSONRPCError(RPC_METHOD_DEPRECATED, "DEPRECATION WARNING: This feature will be removed in a future major release. New wallets can be created with encryption enabled, but encrypting existing wallets is discouraged. Start aurad with the `-deprecatedrpc=encryptwallet` option in order to use this.\n");
     }
 
     if (pwallet->IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS)) {

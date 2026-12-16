@@ -311,6 +311,7 @@ BASE_SCRIPTS = [
     'feature_aura_lwma.py',
     'feature_aura_pq.py',
     'wallet_aura_pq.py',
+    'wallet_aura_qsonly.py',
     'wallet_aura_devfund.py',
     'feature_aura_attacks.py',
     'p2p_aura_randomx_dos.py',

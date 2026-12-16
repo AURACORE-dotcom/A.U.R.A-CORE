@@ -82,7 +82,9 @@ class WalletAuraPQTest(BitcoinTestFramework):
         assert Decimal("125.99") < bob.getbalance() < Decimal("126")  # 10 - 4 - fee + 120
 
         self.log.info("Classical addresses are refused on this chain")
-        classic = bob.getnewaddress("", "bech32")
+        # The wallet won't make one (wallet_aura_qsonly.py), so use a fixed regtest bech32 address.
+        assert_raises_rpc_error(-12, "only accepts quantum-safe addresses", bob.getnewaddress, "", "bech32")
+        classic = "bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080"
         assert_raises_rpc_error(-6, "only accepts quantum-safe addresses", alice.sendtoaddress, classic, 1)
 
         self.log.info("Witness programs with no spending rules are refused too (review finding 101)")

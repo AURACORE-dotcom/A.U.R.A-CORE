@@ -311,6 +311,9 @@ struct CRecipient
 };
 
 
+/** AURA: error for a request for a non-quantum-safe address type on a quantum-safe-only chain. */
+bilingual_str QuantumSafeOnlyAddressError(OutputType type);
+
 /**
  * A CWallet maintains a set of transactions and balances, and provides the ability to create new transactions.
  */

@@ -8,6 +8,7 @@
 #include <wallet/rpc/wallet.h>
 
 #include <coins.h>
+#include <chainparams.h>
 #include <core_io.h>
 #include <key.h>
 #include <key_io.h>
@@ -226,7 +227,7 @@ static RPCMethod loadwallet()
     return RPCMethod{
         "loadwallet",
         "Loads a wallet from a wallet file or directory."
-                "\nNote that all wallet command-line options used when starting bitcoind will be"
+                "\nNote that all wallet command-line options used when starting aurad will be"
                 "\napplied to the new wallet.\n",
                 {
                     {"filename", RPCArg::Type::STR, RPCArg::Optional::NO, "The path to the directory of the wallet to be loaded, either absolute or relative to the \"wallets\" directory. The \"wallets\" directory is set by the -walletdir option and defaults to the \"wallets\" folder within the data directory."},
@@ -780,6 +781,9 @@ static RPCMethod createwalletdescriptor()
             std::optional<OutputType> output_type = ParseOutputType(request.params[0].get_str());
             if (!output_type) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("Unknown address type '%s'", request.params[0].get_str()));
+            }
+            if (Params().GetConsensus().fPostQuantumOutputsOnly && *output_type != OutputType::PQ) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, QuantumSafeOnlyAddressError(*output_type).original);
             }
 
             UniValue options{request.params[1].isNull() ? UniValue::VOBJ : request.params[1]};
