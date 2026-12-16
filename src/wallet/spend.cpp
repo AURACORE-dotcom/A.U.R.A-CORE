@@ -1130,7 +1130,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     }
 
     // AURA: change must be quantum-safe too, whether it goes to a chosen address or a new one.
-    if (Params().GetConsensus().fPostQuantumOutputsOnly) {
+    if (wallet.m_quantum_safe_only) {
         if (coin_control.m_change_type && *coin_control.m_change_type != OutputType::PQ) {
             return util::Error{QuantumSafeOnlyAddressError(*coin_control.m_change_type)};
         }

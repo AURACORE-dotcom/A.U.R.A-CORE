@@ -2407,7 +2407,7 @@ bilingual_str QuantumSafeOnlyAddressError(OutputType type)
 util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, const std::string& label)
 {
     LOCK(cs_wallet);
-    if (Params().GetConsensus().fPostQuantumOutputsOnly && type != OutputType::PQ) {
+    if (m_quantum_safe_only && type != OutputType::PQ) {
         return util::Error{QuantumSafeOnlyAddressError(type)};
     }
     auto spk_man = GetScriptPubKeyMan(type, /*internal=*/false);
@@ -2426,7 +2426,7 @@ util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, c
 util::Result<CTxDestination> CWallet::GetNewChangeDestination(const OutputType type)
 {
     LOCK(cs_wallet);
-    if (Params().GetConsensus().fPostQuantumOutputsOnly && type != OutputType::PQ) {
+    if (m_quantum_safe_only && type != OutputType::PQ) {
         return util::Error{QuantumSafeOnlyAddressError(type)};
     }
 
@@ -2743,6 +2743,8 @@ bool CWallet::LoadWalletArgs(std::shared_ptr<CWallet> wallet, const WalletContex
     interfaces::Chain* chain = context.chain;
     const ArgsManager& args = *Assert(context.args);
 
+    wallet->m_quantum_safe_only = Params().GetConsensus().fPostQuantumOutputsOnly;
+
     if (!args.GetArg("-addresstype", "").empty()) {
         std::optional<OutputType> parsed = ParseOutputType(args.GetArg("-addresstype", ""));
         if (!parsed) {
@@ -2813,6 +2815,11 @@ bool CWallet::LoadWalletArgs(std::shared_ptr<CWallet> wallet, const WalletContex
                                _("This is the transaction fee you may pay when fee estimates are not available."));
         }
         wallet->m_fallback_fee = CFeeRate{fallback_fee.value()};
+    } else if (Params().GetChainType() != ChainType::REGTEST) {
+        // AURA: so few transactions that fee estimation rarely has data; without a fallback
+        // fee every send fails. Default to 0.0001 AURA/kvB (10 sat/vB), as the kits do.
+        // Regtest keeps Bitcoin Core's default (disabled) for the test suite.
+        wallet->m_fallback_fee = CFeeRate{AURA_DEFAULT_FALLBACK_FEE};
     }
 
     // Disable fallback fee in case value was set to 0, enable if non-null value
@@ -3420,7 +3427,7 @@ void CWallet::SetupDescriptorScriptPubKeyMans(WalletBatch& batch, const CExtKey&
     AssertLockHeld(cs_wallet);
     // AURA: on chains that only accept quantum-safe outputs, new wallets get only quantum-safe
     // (witness v2, ML-DSA-65) descriptors, so they can never hand out an address nobody can pay.
-    const std::vector<OutputType> types{Params().GetConsensus().fPostQuantumOutputsOnly ?
+    const std::vector<OutputType> types{m_quantum_safe_only ?
                                             std::vector<OutputType>{OutputType::PQ} : WalletOutputTypes()};
     for (bool internal : {false, true}) {
         for (OutputType t : types) {

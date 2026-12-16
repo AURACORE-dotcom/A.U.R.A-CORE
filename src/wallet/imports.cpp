@@ -151,7 +151,7 @@ ImportResult ImportDescriptor(CWallet& wallet, const ImportDescriptorRequest& re
 
         // AURA: on chains that only accept quantum-safe outputs, a descriptor for any other kind of
         // address could never receive coins, so it is refused rather than shown as a usable address.
-        if (Params().GetConsensus().fPostQuantumOutputsOnly) {
+        if (wallet.m_quantum_safe_only) {
             for (const CScript& script : scripts) {
                 if (!IsSpendableQuantumSafeOutput(script)) {
                     return ImportResult(

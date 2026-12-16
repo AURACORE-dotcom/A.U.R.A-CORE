@@ -782,7 +782,7 @@ static RPCMethod createwalletdescriptor()
             if (!output_type) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("Unknown address type '%s'", request.params[0].get_str()));
             }
-            if (Params().GetConsensus().fPostQuantumOutputsOnly && *output_type != OutputType::PQ) {
+            if (pwallet->m_quantum_safe_only && *output_type != OutputType::PQ) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, QuantumSafeOnlyAddressError(*output_type).original);
             }
 
