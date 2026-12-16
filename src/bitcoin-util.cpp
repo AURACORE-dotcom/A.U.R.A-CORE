@@ -79,22 +79,22 @@ static int AppInitUtil(ArgsManager& args, int argc, char* argv[])
 
     if (HelpRequested(args) || args.GetBoolArg("-version", false)) {
         // First part of help message is specific to this utility
-        std::string strUsage = CLIENT_NAME " bitcoin-util utility version " + FormatFullVersion() + "\n";
+        std::string strUsage = CLIENT_NAME " aura-util utility version " + FormatFullVersion() + "\n";
 
         if (args.GetBoolArg("-version", false)) {
             strUsage += FormatParagraph(LicenseInfo());
         } else {
             strUsage += "\n"
-                "The bitcoin-util tool provides bitcoin related functionality that does not rely on the ability to access a running node. Available [commands] are listed below.\n"
+                "The aura-util tool provides AURA related functionality that does not rely on the ability to access a running node. Available [commands] are listed below.\n"
                 "\n"
-                "Usage:  bitcoin-util [options] [command]\n"
-                "or:     bitcoin-util [options] grind <hex-block-header>\n"
-                "or:     bitcoin-util pqkey-generate <secret-key-file> <public-key-file>\n"
-                "or:     bitcoin-util pqkey-show <secret-key-file>\n"
-                "or:     bitcoin-util pqkey-fingerprint <public-key-file>\n"
-                "or:     bitcoin-util pqkey-sign <secret-key-file> <sighash-hex>\n"
-                "or:     bitcoin-util devfund-wallet-descriptor <your-secret-key-file> <public-key-file> <public-key-file>\n"
-                "or:     bitcoin-util [-chain=<chain>] devfund-address <public-key-file> <public-key-file> <public-key-file>\n";
+                "Usage:  aura-util [options] [command]\n"
+                "or:     aura-util [options] grind <hex-block-header>\n"
+                "or:     aura-util pqkey-generate <secret-key-file> <public-key-file>\n"
+                "or:     aura-util pqkey-show <secret-key-file>\n"
+                "or:     aura-util pqkey-fingerprint <public-key-file>\n"
+                "or:     aura-util pqkey-sign <secret-key-file> <sighash-hex>\n"
+                "or:     aura-util devfund-wallet-descriptor <your-secret-key-file> <public-key-file> <public-key-file>\n"
+                "or:     aura-util [-chain=<chain>] devfund-address <public-key-file> <public-key-file> <public-key-file>\n";
             strUsage += "\n" + args.GetHelpMessage();
         }
 

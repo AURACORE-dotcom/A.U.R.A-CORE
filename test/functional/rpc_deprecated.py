@@ -57,7 +57,7 @@ class DeprecatedRpcTest(BitcoinTestFramework):
 
             self.log.info("Test encryptwallet deprecation")
             assert_raises_rpc_error(
-                -32, "Start bitcoind with the `-deprecatedrpc=encryptwallet`",
+                -32, "Start aurad with the `-deprecatedrpc=encryptwallet`",
                 wallet.encryptwallet,
                 "passphrase"
             )

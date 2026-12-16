@@ -84,7 +84,7 @@ int main(int argc, char* argv[])
                 return EXIT_FAILURE;
             }
         } else if (cmd.command == "gui") {
-            args.emplace_back(UseMultiprocess(cmd) ? "bitcoin-gui" : "bitcoin-qt");
+            args.emplace_back(UseMultiprocess(cmd) ? "aura-gui" : "aura-qt");
         } else if (cmd.command == "node") {
             args.emplace_back(UseMultiprocess(cmd) ? "aura-node" : "aurad");
         } else if (cmd.command == "rpc") {

@@ -988,7 +988,7 @@ bool AppInitParameterInteraction(const ArgsManager& args)
 
     // testnet3 is a Bitcoin network; AURA's test network is testnet4.
     if (chain == ChainType::TESTNET) {
-        return InitError(Untranslated("testnet3 is a Bitcoin network and is not available in AURA. Use -testnet4 for the AURA test network."));
+        return InitError(Untranslated("testnet3 is a AURA network and is not available in AURA. Use -testnet4 for the AURA test network."));
     }
 
     // Warn if unrecognized section name are present in the config file.
@@ -1555,9 +1555,9 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
     // Warn about relative -datadir path.
     if (args.IsArgSet("-datadir") && !args.GetPathArg("-datadir").is_absolute()) {
         LogWarning("Relative datadir option '%s' specified, which will be interpreted relative to the "
-                   "current working directory '%s'. This is fragile, because if bitcoin is started in the future "
+                   "current working directory '%s'. This is fragile, because if AURA Core is started in the future "
                    "from a different location, it will be unable to locate the current data files. There could "
-                   "also be data loss if bitcoin is started while in a temporary directory.",
+                   "also be data loss if AURA Core is started while in a temporary directory.",
                    args.GetArg("-datadir", ""), fs::PathToString(fs::current_path()));
     }
 
