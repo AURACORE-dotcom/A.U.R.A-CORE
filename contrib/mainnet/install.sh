@@ -181,7 +181,28 @@ echo "Node is running. Blocks so far: $($CLI getblockcount)"
 if [ "$MINE" = 1 ]; then
   WALLET=node
   if ! $CLI listwallets | grep -q "\"$WALLET\""; then
-    $CLI loadwallet "$WALLET" >/dev/null 2>&1 || $CLI createwallet "$WALLET" >/dev/null
+    if ! $CLI loadwallet "$WALLET" >/dev/null 2>&1; then
+      # New wallet: protect it with a passphrase from the start (mining works while it is locked).
+      # Existing wallets can't be encrypted later on this version, so this is the moment.
+      if [ -t 0 ] && [ -z "${AURA_NO_PASSPHRASE:-}" ]; then
+        echo
+        echo "Choose a wallet passphrase (for example 6 random words) and write it on paper now."
+        echo "Without it the mined coins can never be spent, and nobody can recover it."
+        read -r -s -p "Passphrase: " P1; echo
+        read -r -s -p "Same passphrase again: " P2; echo
+        [ -n "$P1" ] && [ "$P1" = "$P2" ] || die "The passphrases didn't match. Run the installer again."
+        printf 'wallet_name=%s\npassphrase=%s\n' "$WALLET" "$P1" | $CLI -named -stdin createwallet >/dev/null
+        printf '%s\n60\n' "$P1" | $CLI -rpcwallet="$WALLET" -stdin walletpassphrase >/dev/null
+        unset P1 P2
+        $CLI -rpcwallet="$WALLET" keypoolrefill 1000 >/dev/null
+        $CLI -rpcwallet="$WALLET" walletlock >/dev/null
+        echo "Wallet '$WALLET' made and locked with your passphrase."
+      else
+        $CLI createwallet "$WALLET" >/dev/null
+        echo "WARNING: wallet '$WALLET' has NO passphrase (installer not run from a terminal, or AURA_NO_PASSPHRASE set)."
+        echo "Anyone who gets into this server can spend its coins. Move rewards to a wallet you control."
+      fi
+    fi
   fi
   # Load it again after restarts.
   grep -q "^wallet=$WALLET" "$CONF" || echo "wallet=$WALLET" >> "$CONF"
@@ -238,7 +259,10 @@ fi
 
 # ---------------------------------------------------------------- firewall
 say "Opening the firewall for AURA (port 7333)"
-ufw allow 22/tcp >/dev/null
+# Keep SSH open on the port it really uses, so enabling the firewall can't lock you out.
+SSH_PORTS=$( { sshd -T 2>/dev/null | awk '$1=="port"{print $2}'; } | sort -u)
+[ -n "$SSH_PORTS" ] || SSH_PORTS=22
+for port in $SSH_PORTS; do ufw allow "$port"/tcp >/dev/null; done
 ufw allow 7333/tcp >/dev/null
 [ "$EXPLORER" = 1 ] && ufw allow 80/tcp >/dev/null
 ufw --force enable >/dev/null
@@ -266,4 +290,6 @@ if [ "$MINE" = 1 ]; then
   echo
   echo "  IMPORTANT: mined AURA is real money. Back up the wallet now and keep the copy off this server:"
   echo "    sudo -u aura aura-cli -datadir=$DATADIR -rpcwallet=node backupwallet $AURA_HOME/node-wallet-backup.dat"
+  echo "  Then copy it to your own computer (for example: scp root@$IP:$AURA_HOME/node-wallet-backup.dat .)"
+  echo "  and delete it from the server. Mined coins can be spent after 400 blocks (about 17 hours)."
 fi
