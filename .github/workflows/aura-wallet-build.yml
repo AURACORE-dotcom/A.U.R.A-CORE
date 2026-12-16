@@ -93,6 +93,9 @@ jobs:
     # Ubuntu 22.04 (glibc 2.35) keeps the package working on older desktops; GCC 12 is the minimum compiler.
     container: public.ecr.aws/docker/library/ubuntu:22.04
     timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Tools
         env:
