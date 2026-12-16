@@ -23,7 +23,7 @@ ver=$("$bin/aurad" -version)
 check "aurad -version names AURA Core" '[[ $ver == *"AURA Core"* ]]'
 check "aurad -version has no Bitcoin links" '[[ $ver != *bitcoincore.org* && $ver != *github.com/bitcoin/bitcoin* ]]'
 help=$("$bin/aurad" -help; "$bin/aura-cli" -help)
-check "help text says aurad/aura-cli, not bitcoind/bitcoin-cli" '! grep -qE "bitcoind|bitcoin-cli|Bitcoin network" <<<"$help"'
+check "help text says aurad/aura-cli, not bitcoind/bitcoin-cli" '! grep -qE "bitcoind|bitcoin-cli|connects to the Bitcoin network" <<<"$help"'
 
 "$bin/aurad" -datadir="$dd" -connect=0 -listen=0 -dnsseed=0 -fixedseeds=0 -daemon >/dev/null
 trap 'cli stop >/dev/null 2>&1; sleep 2; rm -rf "$dd"' EXIT

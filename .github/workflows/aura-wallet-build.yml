@@ -34,6 +34,8 @@ jobs:
         run: cmake --build build -j "$(sysctl -n hw.ncpu)"
       - name: GUI tests
         run: QT_QPA_PLATFORM=offscreen build/bin/test_bitcoin-qt
+      - name: Release smoke test (doc/release-checklist.md)
+        run: contrib/wallet/smoke-test.sh build/bin
       - name: App bundle and .dmg
         run: |
           cmake --build build --target deploy
@@ -122,6 +124,10 @@ jobs:
         run: cmake --build build -j "$(nproc)"
       - name: Package
         run: contrib/wallet/make-linux-tarball.sh build "${GITHUB_SHA::8}"
+      - name: Release smoke test of the packaged binaries (doc/release-checklist.md)
+        run: |
+          mkdir -p smoke && tar -C smoke -xzf aura-wallet-*-x86_64-linux.tar.gz
+          contrib/wallet/smoke-test.sh smoke/aura-wallet-*/bin
       - uses: actions/upload-artifact@v4
         with:
           name: aura-wallet-linux
