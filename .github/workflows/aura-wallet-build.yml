@@ -52,7 +52,7 @@ jobs:
     if: contains(fromJSON('["all","both","windows"]'), inputs.target)
     runs-on: ubuntu-24.04
     # Needs Mingw-w64 12+ with UCRT (doc/build-windows.md); Debian trixie has it.
-    container: debian:trixie
+    container: public.ecr.aws/docker/library/debian:trixie
     timeout-minutes: 240
     steps:
       - name: Tools
@@ -91,7 +91,7 @@ jobs:
     if: contains(fromJSON('["all","linux"]'), inputs.target)
     runs-on: ubuntu-24.04
     # Ubuntu 22.04 (glibc 2.35) keeps the package working on older desktops; GCC 12 is the minimum compiler.
-    container: ubuntu:22.04
+    container: public.ecr.aws/docker/library/ubuntu:22.04
     timeout-minutes: 240
     steps:
       - name: Tools
