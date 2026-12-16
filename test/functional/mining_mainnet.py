@@ -34,7 +34,8 @@ import os
 COINBASE_SCRIPT_PUBKEY = "52204ae81572f06e1b88fd5ced7a1a000945432e83e1551e6f721ee9c00b8cc33260"
 # Dev fund: the keyholders' 2-of-3 ML-DSA-65 witness v2 output (AURA_DEVFUND_PUBKEYS_MAIN).
 DEV_FUND_SCRIPT = "5220720979bdd3443b747d08ccdd98c5ffba85a8d9b3c900771ec0e203f6498d3cf7"
-GENESIS_HASH = "d25ecd5e89644e6497e7154bdd54341ef3ce559a80f9f0a80f5b8f650585b22d"
+GENESIS_HASH = "ab811cb783e4826ad404a188026ddfe59ca5ab70f86b49727e1ae7183d9aeb95"
+MOCK_TIME = 1797255600 + 600  # genesis time + 10 minutes
 GENESIS_N_BITS = 0x1f00ffff  # about 65,000 RandomX hashes per block
 
 
@@ -44,6 +45,9 @@ class MiningMainnetTest(BitcoinTestFramework):
         self.num_nodes = 1
         self.setup_clean_chain = True
         self.chain = "main"
+        # The alternate blocks are dated just after the genesis (launch) time, which can
+        # be in the future when the test runs: pin the node clock just after them.
+        self.extra_args = [[f"-mocktime={MOCK_TIME}"]]
 
     def add_options(self, parser):
         parser.add_argument(
@@ -101,7 +105,7 @@ class MiningMainnetTest(BitcoinTestFramework):
         assert_equal(node.getblockcount(), 2)
 
         self.log.info("They are still valid after a restart and a reindex")
-        self.restart_node(0, extra_args=["-reindex"])
+        self.restart_node(0, extra_args=["-reindex", f"-mocktime={MOCK_TIME}"])
         self.wait_until(lambda: node.getblockcount() == 2)
         assert_equal(node.getbestblockhash(), prev_hash)
 

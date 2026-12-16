@@ -360,12 +360,13 @@ BOOST_AUTO_TEST_CASE(aura_randomx_params_and_genesis)
     BOOST_CHECK(CreateChainParams(rx_args, ChainType::REGTEST)->GetConsensus().fPowRandomX);
 
     // Weekly keys: same within an epoch, different across the boundary.
+    // The epoch is floor(nTime / 604800); the genesis needn't sit on a boundary.
     const uint32_t genesis_time{main->GenesisBlock().nTime};
-    BOOST_CHECK_EQUAL(genesis_time % consensus.nRandomXEpochSeconds, 0);
-    BOOST_CHECK_EQUAL(HexStr(GetRandomXKey(genesis_time, consensus)), "d6de59c43812081c879dc90b5a9bbc8562add105f38f3af62c1876aace391635");
-    BOOST_CHECK(GetRandomXKey(genesis_time + 604799, consensus) == GetRandomXKey(genesis_time, consensus));
-    BOOST_CHECK(GetRandomXKey(genesis_time + 604800, consensus) != GetRandomXKey(genesis_time, consensus));
-    BOOST_CHECK(GetRandomXKey(genesis_time - 1, consensus) != GetRandomXKey(genesis_time, consensus));
+    const uint32_t epoch_start{genesis_time - genesis_time % uint32_t(consensus.nRandomXEpochSeconds)};
+    BOOST_CHECK_EQUAL(HexStr(GetRandomXKey(genesis_time, consensus)), "f060f3a79febe71374ee77239fa2140c247915328d84b4fa5fd677fd5d3ef7a2");
+    BOOST_CHECK(GetRandomXKey(epoch_start + 604799, consensus) == GetRandomXKey(genesis_time, consensus));
+    BOOST_CHECK(GetRandomXKey(epoch_start + 604800, consensus) != GetRandomXKey(genesis_time, consensus));
+    BOOST_CHECK(GetRandomXKey(epoch_start - 1, consensus) != GetRandomXKey(genesis_time, consensus));
 
     // Both genesis blocks meet their target by RandomX; their SHA256d ids don't need to.
     for (const auto chain : {ChainType::MAIN, ChainType::TESTNET4}) {

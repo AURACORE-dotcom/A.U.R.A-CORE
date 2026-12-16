@@ -69,5 +69,5 @@ See `doc/aura-mining.md` in the source.
 | Block time | 2.5 minutes, difficulty adjusts every block |
 | Reward | 40 AURA: 36 to the miner, 4 to the dev fund, until block 875,000 |
 | Coinbase maturity | 400 blocks (about 17 hours) |
-| Genesis | GENESIS-HASH (set on launch day) |
+| Genesis | `ab811cb783e4826ad404a188026ddfe59ca5ab70f86b49727e1ae7183d9aeb95` |
 | Dev fund | `aura1zwgyhn0wngsahglggenwe330lh2z63kdneyq8w8kqugplvjvd8nms5m2uhv` (2-of-3 ML-DSA-65 multisig) |
