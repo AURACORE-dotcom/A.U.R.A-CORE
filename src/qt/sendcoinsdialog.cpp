@@ -250,6 +250,11 @@ bool SendCoinsDialog::PrepareSendText(QString& question_string, QString& informa
             {
                 ui->scrollArea->ensureWidgetVisible(entry);
                 valid = false;
+                // AURA: say why, instead of only outlining the field in red (an old-style
+                // address looks fine to most people).
+                if (!model->validateAddress(entry->getValue().address)) {
+                    processSendCoinsReturn(WalletModel::SendCoinsReturn(WalletModel::InvalidAddress));
+                }
             }
         }
     }
