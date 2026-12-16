@@ -988,7 +988,7 @@ bool AppInitParameterInteraction(const ArgsManager& args)
 
     // testnet3 is a Bitcoin network; AURA's test network is testnet4.
     if (chain == ChainType::TESTNET) {
-        return InitError(Untranslated("testnet3 is a AURA network and is not available in AURA. Use -testnet4 for the AURA test network."));
+        return InitError(Untranslated("testnet3 is a Bitcoin network and is not available in AURA. Use -testnet4 for the AURA test network."));
     }
 
     // Warn if unrecognized section name are present in the config file.
