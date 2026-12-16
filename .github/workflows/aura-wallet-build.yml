@@ -20,7 +20,7 @@ jobs:
   macos:
     name: macOS (Apple Silicon) .dmg
     if: contains(fromJSON('["all","both","macos"]'), inputs.target)
-    runs-on: macos-15
+    runs-on: macos-14  # Apple Silicon; macos-15 arm64 runners had no capacity on 16 Dec
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
