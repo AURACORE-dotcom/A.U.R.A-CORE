@@ -316,7 +316,10 @@ def out_row(o):
     spk = o.get("scriptPubKey", {})
     kind = spk.get("type")
     return {"n": o["n"], "value": o["value"], "address": spk.get("address"),
-            "type": kind, "quantum_safe": kind in ("witness_v2_pq", "witness_unknown") or (spk.get("address", "").startswith(("taura1z", "aura1z")))}
+            "type": kind,
+            # Only witness v2 with a 32-byte program (OP_2 PUSH32) is an ML-DSA output.
+            # Other witness versions/lengths are "witness_unknown" too, but anyone can spend them.
+            "quantum_safe": len(spk.get("hex", "")) == 68 and spk.get("hex", "").startswith("5220")}
 
 
 def make_handler(app, page):

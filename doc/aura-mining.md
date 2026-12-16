@@ -6,7 +6,7 @@ mine in three ways:
 | Way | Good for |
 | --- | --- |
 | The node's built-in miner | the simplest start: one computer, nothing else to install |
-| xmrig through `contrib/mining/aura-stratum.py` | faster hashing (xmrig is heavily tuned), several computers mining for one node |
+| xmrig through `contrib/mining/aura-stratum.py` | faster hashing (xmrig is heavily tuned); one xmrig rig per bridge for now |
 | A pool | steadier payouts once there are pools; they build jobs as described below |
 
 Every block reward must go to a **quantum-safe address** (witness v2,
@@ -52,9 +52,15 @@ python3 contrib/mining/aura-stratum.py --rpcurl http://USER:PASS@127.0.0.1:7332 
 xmrig -o 127.0.0.1:3333 -a rx/0 -u x -p x
 ```
 
-To mine from other computers on your network, start the bridge with
-`--bind 0.0.0.0` and point their xmrig at this computer's address. The bridge
+To mine from another computer on your network, start the bridge with
+`--bind 0.0.0.0` and point that computer's xmrig at it. The bridge
 has no passwords, so don't expose it to the internet.
+
+**One rig per bridge for now.** The bridge gives every connected miner the
+same job, so two rigs on one bridge repeat each other's work. Run one bridge
+(on its own `--port`) per rig until this is fixed. The bridge is tested
+against a node with a simulated stratum client; please report how it works
+with your xmrig version.
 
 Every block found pays your address; the bridge keeps no shares or balances.
 It checks each found nonce by submitting the block to the node, so it does not
