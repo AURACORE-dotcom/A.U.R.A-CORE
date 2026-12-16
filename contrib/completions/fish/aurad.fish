@@ -1,8 +1,8 @@
 # Disable files from being included in completions by default
-complete --command bitcoind --no-files
+complete --command aurad --no-files
 
 # Extract options
-function __fish_bitcoind_get_options
+function __fish_aurad_get_options
     argparse 'nofiles' -- $argv
     set --local cmd (commandline -opc)[1]
     set --local options
@@ -21,15 +21,15 @@ end
 
 # Add options with file completion
 complete \
-    --command bitcoind \
-    --arguments "(__fish_bitcoind_get_options)"
+    --command aurad \
+    --arguments "(__fish_aurad_get_options)"
 # Enable file completions only if the commandline now contains a `*.=` style option
-complete --command bitcoind \
+complete --command aurad \
     --condition 'string match --regex -- ".*=" (commandline -pt)' \
     --force-files
 
 # Add options without file completion
 complete \
-    --command bitcoind \
-    --arguments "(__fish_bitcoind_get_options --nofiles)"
+    --command aurad \
+    --arguments "(__fish_aurad_get_options --nofiles)"
 

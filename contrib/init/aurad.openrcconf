@@ -1,0 +1,33 @@
+# /etc/conf.d/aurad: config file for /etc/init.d/aurad
+
+# Config file location
+#AURAD_CONFIGFILE="/etc/aura/aura.conf"
+
+# What directory to write pidfile to?  (created and owned by $AURAD_USER)
+#AURAD_PIDDIR="/var/run/aurad"
+
+# What filename to give the pidfile
+#AURAD_PIDFILE="${AURAD_PIDDIR}/aurad.pid"
+
+# Where to write aurad data (be mindful that the blockchain is large)
+#AURAD_DATADIR="/var/lib/aurad"
+
+# User and group to own aurad process
+#AURAD_USER="aura"
+#AURAD_GROUP="aura"
+
+# Path to aurad executable
+#AURAD_BIN="/usr/bin/aurad"
+
+# Nice value to run aurad under
+#AURAD_NICE=0
+
+# Additional options (avoid -conf and -datadir, use flags above)
+#AURAD_OPTS=""
+
+# The timeout in seconds OpenRC will wait for aurad to terminate
+# after a SIGTERM has been raised.
+# Note that this will be mapped as argument to start-stop-daemon's
+# '--retry' option, which means you can specify a retry schedule
+# here. For more information see man 8 start-stop-daemon.
+AURAD_SIGTERM_TIMEOUT=600

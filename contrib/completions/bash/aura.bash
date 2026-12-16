@@ -1,4 +1,4 @@
-# bash programmable completion for bitcoin(1) wrapper
+# bash programmable completion for aura(1) wrapper
 # Copyright (c) 2026-present The Bitcoin Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
@@ -28,11 +28,11 @@ _bitcoin_wrap() {
 
 _bitcoin() {
     local cur prev words cword
-    local bitcoin subcmd offset
+    local aura subcmd offset
 
-    # save and use original argument to invoke bitcoin for help
+    # save and use original argument to invoke aura for help
     # it might not be in $PATH
-    bitcoin="$1"
+    aura="$1"
 
     COMPREPLY=()
     _get_comp_words_by_ref -n = cur prev words cword
@@ -50,15 +50,15 @@ _bitcoin() {
 
     case "$subcmd" in
         gui|node)
-            _bitcoin_wrap bitcoind "$offset"
+            _bitcoin_wrap aurad "$offset"
             return 0
             ;;
         rpc)
-            _bitcoin_wrap bitcoin-cli "$offset"
+            _bitcoin_wrap aura-cli "$offset"
             return 0
             ;;
         tx)
-            _bitcoin_wrap bitcoin-tx "$offset"
+            _bitcoin_wrap aura-tx "$offset"
             return 0
             ;;
     esac
@@ -72,10 +72,10 @@ _bitcoin() {
 
             # only parse help if sensible
             if [[ -z "$cur" || "$cur" =~ ^- ]]; then
-                options=$($bitcoin help 2>&1 | awk '{ for(i=1;i<=NF;i++) if ($i~/^--/) { sub(/=.*/, "=",$i); print $i } }' )
+                options=$($aura help 2>&1 | awk '{ for(i=1;i<=NF;i++) if ($i~/^--/) { sub(/=.*/, "=",$i); print $i } }' )
             fi
             if [[ -z "$cur" || "$cur" =~ ^[a-z] ]]; then
-                commands=$($bitcoin help 2>/dev/null | awk '$1 ~ /^[a-z]/ { print $1; }')
+                commands=$($aura help 2>/dev/null | awk '$1 ~ /^[a-z]/ { print $1; }')
             fi
 
             COMPREPLY=( $( compgen -W "$options $commands" -- "$cur" ) )
@@ -89,7 +89,7 @@ _bitcoin() {
     esac
 
 } &&
-complete -F _bitcoin bitcoin
+complete -F _bitcoin aura
 
 # Local variables:
 # mode: shell-script

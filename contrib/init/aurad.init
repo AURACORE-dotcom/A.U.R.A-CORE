@@ -1,39 +1,39 @@
 #!/usr/bin/env bash
 #
-#  bitcoind The bitcoin core server.
+#  aurad The aura core server.
 #
 #
 # chkconfig: 345 80 20
-# description: bitcoind
-# processname: bitcoind
+# description: aurad
+# processname: aurad
 #
 
 # Source function library.
 # shellcheck disable=SC1091
 . /etc/init.d/functions
 
-# you can override defaults in /etc/sysconfig/bitcoind, see below
-if [ -f /etc/sysconfig/bitcoind ]; then
+# you can override defaults in /etc/sysconfig/aurad, see below
+if [ -f /etc/sysconfig/aurad ]; then
         # shellcheck disable=SC1091
-        . /etc/sysconfig/bitcoind
+        . /etc/sysconfig/aurad
 fi
 
 RETVAL=0
 
-prog=bitcoind
-# you can override the lockfile via BITCOIND_LOCKFILE in /etc/sysconfig/bitcoind
-lockfile=${BITCOIND_LOCKFILE-/var/lock/subsys/bitcoind}
+prog=aurad
+# you can override the lockfile via AURAD_LOCKFILE in /etc/sysconfig/aurad
+lockfile=${AURAD_LOCKFILE-/var/lock/subsys/aurad}
 
-# bitcoind defaults to /usr/bin/bitcoind, override with BITCOIND_BIN
-bitcoind=${BITCOIND_BIN-/usr/bin/bitcoind}
+# aurad defaults to /usr/bin/aurad, override with AURAD_BIN
+aurad=${AURAD_BIN-/usr/bin/aurad}
 
-# bitcoind opts default to -disablewallet, override with BITCOIND_OPTS
-bitcoind_opts=${BITCOIND_OPTS--disablewallet}
+# aurad opts default to -disablewallet, override with AURAD_OPTS
+aurad_opts=${AURAD_OPTS--disablewallet}
 
 start() {
     echo -n $"Starting $prog: "
     # shellcheck disable=SC2086
-    daemon $DAEMONOPTS $bitcoind $bitcoind_opts
+    daemon $DAEMONOPTS $aurad $aurad_opts
     RETVAL=$?
     echo
     [ $RETVAL -eq 0 ] && touch "$lockfile"

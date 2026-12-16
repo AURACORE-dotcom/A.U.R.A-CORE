@@ -1,0 +1,94 @@
+#!/sbin/openrc-run
+
+# backward compatibility for existing gentoo layout
+#
+if [ -d "/var/lib/aura/.aura" ]; then
+	AURAD_DEFAULT_DATADIR="/var/lib/aura/.aura"
+else
+	AURAD_DEFAULT_DATADIR="/var/lib/aurad"
+fi
+
+AURAD_CONFIGFILE=${AURAD_CONFIGFILE:-/etc/aura/aura.conf}
+AURAD_PIDDIR=${AURAD_PIDDIR:-/var/run/aurad}
+AURAD_PIDFILE=${AURAD_PIDFILE:-${AURAD_PIDDIR}/aurad.pid}
+AURAD_DATADIR=${AURAD_DATADIR:-${AURAD_DEFAULT_DATADIR}}
+AURAD_USER=${AURAD_USER:-${BITCOIN_USER:-aura}}
+AURAD_GROUP=${AURAD_GROUP:-aura}
+AURAD_BIN=${AURAD_BIN:-/usr/bin/aurad}
+AURAD_NICE=${AURAD_NICE:-${NICELEVEL:-0}}
+AURAD_OPTS="${AURAD_OPTS:-${BITCOIN_OPTS}}"
+
+name="AURA Core Daemon"
+description="AURA cryptocurrency P2P network daemon"
+
+command="${AURAD_BIN}"
+command_args="-pid=\"${AURAD_PIDFILE}\" \
+		-conf=\"${AURAD_CONFIGFILE}\" \
+		-datadir=\"${AURAD_DATADIR}\" \
+		-daemon \
+		${AURAD_OPTS}"
+
+required_files="${AURAD_CONFIGFILE}"
+start_stop_daemon_args="-u ${AURAD_USER} \
+			-g ${AURAD_GROUP} \
+			-N ${AURAD_NICE} -w 2000"
+pidfile="${AURAD_PIDFILE}"
+
+# The retry schedule to use when stopping the daemon. Could be either
+# a timeout in seconds or multiple signal/timeout pairs (like
+# "SIGKILL/180 SIGTERM/300")
+retry="${AURAD_SIGTERM_TIMEOUT}"
+
+depend() {
+	need localmount net
+}
+
+# verify
+# 1) that the datadir exists and is writable (or create it)
+# 2) that a directory for the pid exists and is writable
+# 3) ownership and permissions on the config file
+start_pre() {
+	checkpath \
+	-d \
+	--mode 0750 \
+	--owner "${AURAD_USER}:${AURAD_GROUP}" \
+	"${AURAD_DATADIR}"
+
+	checkpath \
+	-d \
+	--mode 0755 \
+	--owner "${AURAD_USER}:${AURAD_GROUP}" \
+	"${AURAD_PIDDIR}"
+
+	checkpath -f \
+	-o "${AURAD_USER}:${AURAD_GROUP}" \
+	-m 0660 \
+	"${AURAD_CONFIGFILE}"
+
+	checkconfig || return 1
+}
+
+checkconfig()
+{
+	if grep -qs '^rpcuser=' "${AURAD_CONFIGFILE}" && \
+		! grep -qs '^rpcpassword=' "${AURAD_CONFIGFILE}" ; then
+		eerror ""
+		eerror "ERROR: You must set a secure rpcpassword to run aurad."
+		eerror "The setting must appear in ${AURAD_CONFIGFILE}"
+		eerror ""
+		eerror "This password is security critical to securing wallets "
+		eerror "and must not be the same as the rpcuser setting."
+		eerror "You can generate a suitable random password using the following "
+		eerror "command from the shell:"
+		eerror ""
+		eerror "bash -c 'tr -dc a-zA-Z0-9 < /dev/urandom | head -c32 && echo'"
+		eerror ""
+		eerror "It is recommended that you also set alertnotify so you are "
+		eerror "notified of problems:"
+		eerror ""
+		eerror "ie: alertnotify=echo %%s | mail -s \"AURA Alert\"" \
+			"admin@foo.com"
+		eerror ""
+		return 1
+	fi
+}
