@@ -17,7 +17,7 @@ explorer output, install trouble) are welcome as normal issues.
 ## Bug bounty
 
 Serious security bugs reported privately earn a reward of up to
-**10,000 AURA**, paid from the dev fund (a 2-of-3 multisig, so two keyholders must sign
+**500 AURA**, paid from the dev fund (a 2-of-3 multisig, so two keyholders must sign
 each payment). The amount
 depends on severity: bugs that could steal or create coins, split the chain
 or crash many nodes earn the most. To qualify, report privately first and
