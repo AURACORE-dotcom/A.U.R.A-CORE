@@ -35,10 +35,12 @@ namespace {
 using Bytes = std::vector<unsigned char>;
 
 struct Key {
-    Bytes pk, sk;
+    Bytes pk;
+    mldsa65::SecretKey sk;
 };
 
-std::vector<Key> g_keys;
+// Never destroyed: the keys live in the locked-memory pool, which may be torn down first at exit.
+std::vector<Key>& g_keys{*new std::vector<Key>};
 
 void InitKeys()
 {

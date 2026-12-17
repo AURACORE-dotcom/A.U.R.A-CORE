@@ -31,6 +31,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGO = None
 HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
+# The explorer runs next to a node on small servers: keep a stalled or flooding visitor from
+# using up threads and memory (and getting the node killed when the server runs out).
+REQUEST_TIMEOUT_SECONDS = 20
+MAX_CONNECTIONS = 64
 # Quantum-safe testnet addresses only (witness v2, bech32m "taura1z...").
 FAUCET_ADDRESS = re.compile(r"^taura1z[02-9ac-hj-np-z]{20,120}$")
 # Network settings: RPC port, cookie subfolder, address prefix.
@@ -326,6 +330,8 @@ def make_handler(app, page):
     class Handler(BaseHTTPRequestHandler):
         server_version = "AURAExplorer/1.0"
         sys_version = ""
+        # Drop visitors that stall (slow or idle connections would otherwise each hold a thread forever).
+        timeout = REQUEST_TIMEOUT_SECONDS
 
         def log_message(self, fmt, *a):
             if app.args.verbose:
@@ -397,6 +403,31 @@ def make_handler(app, page):
 
 
 
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """A ThreadingHTTPServer that serves at most MAX_CONNECTIONS visitors at a time and drops
+    any connection over that, instead of starting a new thread for every one."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--datadir", default=os.path.expanduser("~/.aura"), help="node data directory (for the RPC cookie)")
@@ -429,7 +460,7 @@ def main():
     except OSError:
         LOGO = None
     app = Explorer(node, args)
-    server = ThreadingHTTPServer((args.bind, args.port), make_handler(app, page))
+    server = BoundedThreadingHTTPServer((args.bind, args.port), make_handler(app, page))
     server.daemon_threads = True
     print(f"AURA explorer on http://{args.bind}:{args.port} (faucet {'on' if args.faucet_wallet else 'off'})", flush=True)
     server.serve_forever()

@@ -107,6 +107,8 @@ std::unique_ptr<WalletDatabase> MakeWalletDatabase(const std::string& name, cons
 
 //! -fallbackfee default
 inline constexpr CAmount DEFAULT_FALLBACK_FEE = 0;
+//! AURA: -fallbackfee default on mainnet, testnet and signet (0.0001 AURA/kvB = 10 sat/vB)
+inline constexpr CAmount AURA_DEFAULT_FALLBACK_FEE = 10000;
 //! -discardfee default
 inline constexpr CAmount DEFAULT_DISCARD_FEE{10'000};
 //! -mintxfee default
@@ -310,6 +312,9 @@ struct CRecipient
     bool fSubtractFeeFromAmount;
 };
 
+
+/** AURA: error for a request for a non-quantum-safe address type on a quantum-safe-only chain. */
+bilingual_str QuantumSafeOnlyAddressError(OutputType type);
 
 /**
  * A CWallet maintains a set of transactions and balances, and provides the ability to create new transactions.
@@ -701,6 +706,10 @@ public:
      * Has no effect if not using fee estimation
      * Override with -fallbackfee
      */
+    /** AURA: set for wallets opened by the node or wallet tool on a chain that only accepts
+     *  quantum-safe outputs: new wallets get only pq() descriptors and classical address
+     *  types are refused. (Bare CWallet objects in unit tests keep Bitcoin Core's behaviour.) */
+    bool m_quantum_safe_only{false};
     CFeeRate m_fallback_fee{DEFAULT_FALLBACK_FEE};
 
      /** If the cost to spend a change output at this feerate is greater than the value of the

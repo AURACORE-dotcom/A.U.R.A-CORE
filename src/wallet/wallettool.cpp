@@ -4,6 +4,8 @@
 
 #include <wallet/wallettool.h>
 
+#include <chainparams.h>
+
 #include <common/args.h>
 #include <util/check.h>
 #include <util/fs.h>
@@ -30,6 +32,8 @@ static void WalletCreate(CWallet* wallet_instance, uint64_t wallet_creation_flag
     LOCK(wallet_instance->cs_wallet);
 
     wallet_instance->InitWalletFlags(wallet_creation_flags);
+    // AURA: wallets made with aura-wallet on quantum-safe-only chains get only pq() descriptors.
+    wallet_instance->m_quantum_safe_only = Params().GetConsensus().fPostQuantumOutputsOnly;
 
     Assert(wallet_instance->IsWalletFlagSet(WALLET_FLAG_DESCRIPTORS));
     wallet_instance->SetupDescriptorScriptPubKeyMans();
@@ -157,7 +161,7 @@ bool ExecuteWalletToolFunc(const ArgsManager& args, const std::string& command)
             tfm::format(std::cerr, "%s\n", error.original);
             return ret;
         }
-        tfm::format(std::cout, "The dumpfile may contain private keys. To ensure the safety of your Bitcoin, do not share the dumpfile.\n");
+        tfm::format(std::cout, "The dumpfile may contain private keys. To ensure the safety of your AURA, do not share the dumpfile.\n");
         return ret;
     } else if (command == "createfromdump") {
         bilingual_str error;

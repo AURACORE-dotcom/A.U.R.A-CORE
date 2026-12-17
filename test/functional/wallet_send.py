@@ -202,7 +202,7 @@ class WalletSendTest(BitcoinTestFramework):
         self.restart_node(0, extra_args=['-minrelaytxfee=0.00020000', '-maxfeerate=0.0001'])
         assert_raises_rpc_error(-4,
                                 "Invalid amount for -maxfeerate=<amount>: '0.0001' "
-                                "(must be at least the minrelay fee of 0.00020000 BTC/kvB "
+                                "(must be at least the minrelay fee of 0.00020000 AURA/kvB "
                                 "to prevent stuck transactions)",
                                 self.nodes[0].createwallet, "w_maxfeerate_below_minrelay")
         self.restart_node(0)
@@ -415,7 +415,7 @@ class WalletSendTest(BitcoinTestFramework):
 
         self.log.info("Manual change address and position...")
         self.test_send(from_wallet=w0, to_wallet=w1, amount=1, change_address="not an address",
-                       expect_error=(-5, "Change address must be a valid bitcoin address"))
+                       expect_error=(-5, "Change address must be a valid AURA address"))
         change_address = w0.getnewaddress()
         self.test_send(from_wallet=w0, to_wallet=w1, amount=1, add_to_wallet=False, change_address=change_address)
         assert res["complete"]

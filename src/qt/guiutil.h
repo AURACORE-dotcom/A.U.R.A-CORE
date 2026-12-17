@@ -77,7 +77,16 @@ namespace GUIUtil
      */
     void AddButtonShortcut(QAbstractButton* button, const QKeySequence& shortcut);
 
-    // Parse "bitcoin:" URI into recipient object, return true on successful parsing
+    /** AURA: true on chains that only accept quantum-safe (witness v2, ML-DSA-65) outputs. */
+    bool QuantumSafeOnly();
+    /** AURA: true if the string is a valid quantum-safe (witness v2) address. */
+    bool IsQuantumSafeAddress(const QString& address);
+    /** AURA: the start of every quantum-safe address on this chain, e.g. "aura1z". */
+    QString QuantumSafeAddressPrefix();
+    /** AURA: true if the address may be paid on this chain (quantum-safe only where required). */
+    bool IsPayableAddress(const QString& address);
+
+    // Parse "aura:" URI into recipient object, return true on successful parsing
     bool parseBitcoinURI(const QUrl &uri, SendCoinsRecipient *out);
     bool parseBitcoinURI(QString uri, SendCoinsRecipient *out);
     QString formatBitcoinURI(const SendCoinsRecipient &info);

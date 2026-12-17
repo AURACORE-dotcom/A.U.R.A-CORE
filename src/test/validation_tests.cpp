@@ -126,7 +126,8 @@ BOOST_AUTO_TEST_CASE(aura_dev_fund_multisig_script_test)
     std::vector<std::string> hex_keys;
     for (unsigned char i : {1, 2, 3}) {
         const std::array<unsigned char, 32> seed{i};
-        std::vector<unsigned char> pk, sk;
+        std::vector<unsigned char> pk;
+        mldsa65::SecretKey sk;
         BOOST_REQUIRE(mldsa65::KeyPairFromSeed(seed, pk, sk));
         hex_keys.push_back(HexStr(pk));
     }

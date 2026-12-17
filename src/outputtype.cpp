@@ -55,6 +55,12 @@ std::string FormatAllOutputTypes()
     return util::Join(OUTPUT_TYPES, ", ", [](const auto& i) { return "\"" + FormatOutputType(i) + "\""; });
 }
 
+std::string FormatWalletOutputTypes()
+{
+    return "\"" + FormatOutputType(OutputType::PQ) + "\" (quantum-safe, the only type on AURA's main, test and signet networks), "
+           "or on regtest also " + FormatAllOutputTypes();
+}
+
 CTxDestination AddAndGetDestinationForScript(FlatSigningProvider& keystore, const CScript& script, OutputType type)
 {
     // Add script to keystore

@@ -412,6 +412,12 @@ class BitcoinTestFramework(metaclass=BitcoinTestMetaClass):
         wallet_name = self.default_wallet_name if self.wallet_names is None else self.wallet_names[node] if node < len(self.wallet_names) else False
         if wallet_name is not False:
             n = self.nodes[node]
+            # AURA: a quantum-safe-only chain can't pay the classical coinbase key, and the wallet
+            # refuses to import it there, so such wallets start without it.
+            if "-test=pqonly" in n.extra_args:
+                n.createwallet(wallet_name=wallet_name, load_on_startup=True,
+                               passphrase=self.default_wallet_pass if encrypted else "")
+                return
             if encrypted:
                 n.createwallet(wallet_name=wallet_name, load_on_startup=True, passphrase=self.default_wallet_pass)
                 w = n.get_wallet_rpc(wallet_name)

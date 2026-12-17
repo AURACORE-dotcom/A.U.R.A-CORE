@@ -807,6 +807,17 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
         return state.Invalid(TxValidationResult::TX_NOT_STANDARD, reason);
     }
 
+    // AURA: don't relay or mine payments to witness programs that have no spending rules yet
+    // (witness v3+ or a v2 program that isn't 32 bytes). Consensus allows them, but anyone could
+    // take those coins, so creating one is almost always a mistake. Policy only.
+    if (m_pool.m_opts.require_standard && m_active_chainstate.m_chainman.GetConsensus().fPostQuantumOutputsOnly) {
+        for (const CTxOut& out : tx.vout) {
+            if (!IsSpendableQuantumSafeOutput(out.scriptPubKey)) {
+                return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "unspendable-witness-output");
+            }
+        }
+    }
+
     // Transactions smaller than 65 non-witness bytes are not relayed to mitigate CVE-2017-12842.
     if (::GetSerializeSize(TX_NO_WITNESS(tx)) < MIN_STANDARD_TX_NONWITNESS_SIZE)
         return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "tx-size-small");

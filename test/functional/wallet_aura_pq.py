@@ -11,6 +11,7 @@ rewards and payments to them, and signs spends from them with ML-DSA-65.
 
 from decimal import Decimal
 
+from test_framework.address import program_to_witness
 from test_framework.blocktools import COINBASE_MATURITY
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import assert_equal, assert_greater_than, assert_raises_rpc_error
@@ -81,8 +82,35 @@ class WalletAuraPQTest(BitcoinTestFramework):
         assert Decimal("125.99") < bob.getbalance() < Decimal("126")  # 10 - 4 - fee + 120
 
         self.log.info("Classical addresses are refused on this chain")
-        classic = bob.getnewaddress("", "bech32")
+        # The wallet won't make one (wallet_aura_qsonly.py), so use a fixed regtest bech32 address.
+        assert_raises_rpc_error(-12, "only accepts quantum-safe addresses", bob.getnewaddress, "", "bech32")
+        classic = "bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080"
         assert_raises_rpc_error(-6, "only accepts quantum-safe addresses", alice.sendtoaddress, classic, 1)
+
+        self.log.info("Witness programs with no spending rules are refused too (review finding 101)")
+        # Consensus admits any witness version >= 2 on this chain, but only 32-byte v2 programs
+        # can be spent safely; the rest are anyone-can-spend, so coins sent there could be taken.
+        unspendable = [program_to_witness(3, "11" * 32), program_to_witness(16, "22" * 32),
+                       program_to_witness(2, "33" * 20), program_to_witness(2, "44" * 40)]
+        for bad in unspendable:
+            assert_raises_rpc_error(-6, "only accepts quantum-safe addresses", alice.sendtoaddress, bad, 1)
+            assert_raises_rpc_error(-4, "only accepts quantum-safe addresses", alice.send, [{bad: 1}])
+        # A hand-made transaction paying one is not relayed or mined from the mempool...
+        utxo = alice.listunspent()[0]
+        raw = alice.createrawtransaction([{"txid": utxo["txid"], "vout": utxo["vout"]}],
+                                         [{unspendable[0]: utxo["amount"] - Decimal("0.01")}])
+        signed = alice.signrawtransactionwithwallet(raw)
+        assert signed["complete"], signed
+        res = node.testmempoolaccept([signed["hex"]])[0]
+        assert_equal(res["allowed"], False)
+        assert_equal(res["reject-reason"], "unspendable-witness-output")
+        assert_raises_rpc_error(-26, "unspendable-witness-output", node.sendrawtransaction, signed["hex"])
+        # ...and the -mineaddress/generate paths refuse such an address.
+        assert_raises_rpc_error(-5, "only pays quantum-safe outputs", self.generatetoaddress, node, 1, unspendable[0], sync_fun=self.no_op)
+        # Consensus is unchanged: a block that contains it is still valid.
+        height = node.getblockcount()
+        self.generateblock(node, addr, [signed["hex"]])
+        assert_equal(node.getblockcount(), height + 1)
 
         self.log.info("The derived ML-DSA keys survive a restart")
         self.restart_node(0, extra_args=["-test=pqonly"])

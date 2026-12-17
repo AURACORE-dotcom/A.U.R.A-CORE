@@ -185,7 +185,14 @@ class ValidateAddressMainTest(BitcoinTestFramework):
         info = self.nodes[0].validateaddress(addr)
         assert_equal(info["isvalid"], True)
         assert_equal(info["scriptPubKey"], spk)
-        assert "error" not in info
+        # AURA: mainnet only pays quantum-safe (32-byte witness v2) addresses; others are valid
+        # encodings but carry a warning.
+        qs = (spk.startswith("5220") and len(spk) == 68) or spk == "51024e73"  # P2A anchors are allowed too
+        assert_equal(info["quantum_safe"], qs)
+        if qs:
+            assert "error" not in info
+        else:
+            assert_equal(info["error"], "This network only accepts quantum-safe addresses; payments to this address are refused")
         assert "error_locations" not in info
 
     def check_invalid(self, addr, error_str, error_locations):

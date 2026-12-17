@@ -20,6 +20,7 @@
 #include <chrono>
 #include <limits>
 #include <memory>
+#include <optional>
 
 namespace node {
 
@@ -71,6 +72,11 @@ void BackgroundMiner::Loop(CScript script, unsigned threads)
 {
     const Consensus::Params& consensus{m_chainman.GetConsensus()};
     LogInfo("AURA miner: started with %u thread(s)\n", WITH_LOCK(m_mutex, return m_status.threads));
+    // The header we last mined without finding a block. A fresh template can come out
+    // identical (same parent, transactions and timestamp, e.g. while our clock is behind the
+    // median time past, which pins nTime); continue from its nonce instead of hashing the
+    // same nonces again.
+    std::optional<CBlockHeader> last_unsolved;
     while (!m_stop && !bool(m_chainman.m_interrupt)) {
         // Don't mine on an old tip while catching up with headers we already know about.
         const bool syncing{WITH_LOCK(::cs_main, return m_chainman.m_best_header && m_chainman.m_best_header->nChainWork > m_chainman.ActiveChain().Tip()->nChainWork)};
@@ -88,6 +94,11 @@ void BackgroundMiner::Loop(CScript script, unsigned threads)
             continue;
         }
         block.hashMerkleRoot = BlockMerkleRoot(block);
+        if (last_unsolved && last_unsolved->nNonce < std::numeric_limits<uint32_t>::max()) {
+            CBlockHeader same{static_cast<const CBlockHeader&>(block)};
+            same.nNonce = last_unsolved->nNonce;
+            if (same.GetHash() == last_unsolved->GetHash()) block.nNonce = last_unsolved->nNonce;
+        }
 
         const uint256 prev{block.hashPrevBlock};
         const auto start{SteadyClock::now()};
@@ -128,7 +139,11 @@ void BackgroundMiner::Loop(CScript script, unsigned threads)
             m_status.hashes += used;
             if (secs > 0.5) m_status.hashrate = used / secs;
         }
-        if (!found || m_stop) continue;
+        if (!found || m_stop) {
+            last_unsolved = static_cast<const CBlockHeader&>(block);
+            continue;
+        }
+        last_unsolved.reset();
 
         auto shared_block{std::make_shared<const CBlock>(std::move(block))};
         bool new_block{false};

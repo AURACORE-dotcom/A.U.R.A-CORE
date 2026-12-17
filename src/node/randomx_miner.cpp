@@ -204,7 +204,12 @@ RandomXMineResult MineRandomX(CBlockHeader& header, const Consensus::Params& par
         header.nNonce = static_cast<uint32_t>(found_nonce.load());
         return RandomXMineResult::FOUND;
     }
-    if (interrupted()) return RandomXMineResult::INTERRUPTED;
+    if (interrupted()) {
+        // Every nonce below next_nonce was handed to a thread, so resume from there if this
+        // same header is mined again (the caller keeps it when its template didn't change).
+        header.nNonce = static_cast<uint32_t>(std::min<uint64_t>(next_nonce.load(), last_nonce));
+        return RandomXMineResult::INTERRUPTED;
+    }
     if (next_nonce >= last_nonce) {
         header.nNonce = std::numeric_limits<uint32_t>::max();
         return RandomXMineResult::EXHAUSTED;

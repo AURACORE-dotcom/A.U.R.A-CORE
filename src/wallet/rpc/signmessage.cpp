@@ -15,10 +15,12 @@ RPCMethod signmessage()
 {
     return RPCMethod{
         "signmessage",
-        "Sign a message with the private key of an address" +
+        "Sign a message with the private key of an address.\n"
+        "Only legacy (P2PKH) addresses can sign messages. AURA's main, test and signet networks\n"
+        "only use quantum-safe aura1z addresses, which can't sign messages yet.\n" +
           HELP_REQUIRING_PASSPHRASE,
         {
-            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The bitcoin address to use for the private key."},
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The AURA address to use for the private key."},
             {"message", RPCArg::Type::STR, RPCArg::Optional::NO, "The message to create a signature of."},
         },
         RPCResult{
@@ -28,11 +30,11 @@ RPCMethod signmessage()
             "\nUnlock the wallet for 30 seconds\n"
             + HelpExampleCli("walletpassphrase", "\"mypassphrase\" 30") +
             "\nCreate the signature\n"
-            + HelpExampleCli("signmessage", "\"1D1ZrZNe3JUo7ZycKEYQQiQAWd9y54F4XX\" \"my message\"") +
+            + HelpExampleCli("signmessage", "\"<legacy address>\" \"my message\"") +
             "\nVerify the signature\n"
-            + HelpExampleCli("verifymessage", "\"1D1ZrZNe3JUo7ZycKEYQQiQAWd9y54F4XX\" \"signature\" \"my message\"") +
+            + HelpExampleCli("verifymessage", "\"<legacy address>\" \"signature\" \"my message\"") +
             "\nAs a JSON-RPC call\n"
-            + HelpExampleRpc("signmessage", "\"1D1ZrZNe3JUo7ZycKEYQQiQAWd9y54F4XX\", \"my message\"")
+            + HelpExampleRpc("signmessage", "\"<legacy address>\", \"my message\"")
         },
         [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
         {
@@ -53,7 +55,7 @@ RPCMethod signmessage()
 
             const PKHash* pkhash = std::get_if<PKHash>(&dest);
             if (!pkhash) {
-                throw JSONRPCError(RPC_TYPE_ERROR, "Address does not refer to key");
+                throw JSONRPCError(RPC_TYPE_ERROR, "Address does not refer to key (only legacy P2PKH addresses can sign messages; quantum-safe aura1z addresses can't sign messages yet)");
             }
 
             std::string signature;

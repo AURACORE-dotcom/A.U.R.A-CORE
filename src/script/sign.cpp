@@ -130,7 +130,9 @@ bool MutableTransactionSignatureCreator::CreatePQSig(const SigningProvider& prov
     CKeyID source;
     uint256 seed;
     if (!provider.GetPQKeySource(pq_pubkey, source) || !provider.GetPQSeed(source, seed)) return false;
-    std::vector<unsigned char> pk, sk;
+    // The expanded secret key lives in wiping memory, so it is cleared on every return path below.
+    std::vector<unsigned char> pk;
+    mldsa65::SecretKey sk;
     const bool have_key{PQKeyFromSeed(seed, pk, sk)};
     memory_cleanse(seed.data(), seed.size());
     if (!have_key || !std::ranges::equal(pk, pq_pubkey)) return false;
@@ -148,7 +150,7 @@ bool MutableTransactionSignatureCreator::CreatePQSig(const SigningProvider& prov
     std::array<unsigned char, mldsa65::RANDOMNESS_SIZE> rnd;
     GetStrongRandBytes(rnd);
     const bool ok{mldsa65::Sign(sig, hash, MakeUCharSpan(PQ_SIGNATURE_CONTEXT), sk, rnd)};
-    memory_cleanse(sk.data(), sk.size());
+    memory_cleanse(rnd.data(), rnd.size());
     if (!ok) return false;
     if (m_options.sighash_type) sig.push_back(m_options.sighash_type);
     return true;

@@ -5,6 +5,8 @@
 #ifndef BITCOIN_CRYPTO_MLDSA_H
 #define BITCOIN_CRYPTO_MLDSA_H
 
+#include <support/allocators/secure.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -27,9 +29,15 @@ inline constexpr size_t MAX_CONTEXT_SIZE{255};
 bool Verify(std::span<const unsigned char> signature, std::span<const unsigned char> message,
             std::span<const unsigned char> context, std::span<const unsigned char> public_key);
 
+/**
+ * An expanded ML-DSA-65 secret key. Its memory is locked where possible and wiped when it is
+ * freed, on every path (success, early return or exception), so callers need no manual cleanse.
+ */
+using SecretKey = std::vector<unsigned char, secure_allocator<unsigned char>>;
+
 /** FIPS 204 ML-DSA.KeyGen_internal from a 32-byte seed (deterministic). */
 bool KeyPairFromSeed(std::span<const unsigned char> seed, std::vector<unsigned char>& public_key,
-                     std::vector<unsigned char>& secret_key);
+                     SecretKey& secret_key);
 
 /**
  * FIPS 204 ML-DSA.Sign with caller-supplied randomness `rnd` (32 bytes; all

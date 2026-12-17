@@ -25,7 +25,7 @@ bool Verify(std::span<const unsigned char> signature, std::span<const unsigned c
 }
 
 bool KeyPairFromSeed(std::span<const unsigned char> seed, std::vector<unsigned char>& public_key,
-                     std::vector<unsigned char>& secret_key)
+                     SecretKey& secret_key)
 {
     if (seed.size() != SEED_SIZE) return false;
     public_key.assign(PUBLIC_KEY_SIZE, 0);

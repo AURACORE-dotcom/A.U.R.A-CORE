@@ -1,11 +1,11 @@
 Sample configuration files for:
 ```
-systemd: bitcoind.service
-Upstart: bitcoind.conf
-OpenRC:  bitcoind.openrc
-         bitcoind.openrcconf
-CentOS:  bitcoind.init
-macOS:   org.bitcoin.bitcoind.plist
+systemd: aurad.service
+Upstart: aurad.conf
+OpenRC:  aurad.openrc
+         aurad.openrcconf
+CentOS:  aurad.init
+macOS:   io.github.auracore.aurad.plist
 ```
 have been made available to assist packagers in creating node packages here.
 

@@ -259,6 +259,7 @@ BASE_SCRIPTS = [
     'p2p_invalid_tx.py --v2transport',
     'p2p_v2_transport.py',
     'p2p_v2_encrypted.py',
+    'p2p_aura_v2only.py',
     'p2p_v2_misbehaving.py',
     'example_test.py',
     'mempool_truc.py',
@@ -311,9 +312,12 @@ BASE_SCRIPTS = [
     'feature_aura_lwma.py',
     'feature_aura_pq.py',
     'wallet_aura_pq.py',
+    'wallet_aura_qsonly.py',
     'wallet_aura_devfund.py',
     'feature_aura_attacks.py',
     'p2p_aura_randomx_dos.py',
+    'p2p_aura_known_headers_dos.py',
+    'feature_aura_hash_cost.py',
     'feature_aura_timestamp_attacks.py',
     'feature_aura_randomx.py',
     'p2p_mutated_blocks.py',
@@ -434,6 +438,7 @@ NON_SCRIPTS = [
     "combine_logs.py",
     "create_cache.py",
     "test_runner.py",
+    "aura_header_load_test.py",  # AURA: manual load-test tool, not a test script
 ]
 
 def main():

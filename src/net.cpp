@@ -2029,7 +2029,7 @@ void CConnman::DisconnectNodes()
                 // Add to reconnection list if appropriate. We don't reconnect right here, because
                 // the creation of a connection is a blocking operation (up to several seconds),
                 // and we don't want to hold up the socket handler thread for that long.
-                if (network_active && pnode->m_transport->ShouldReconnectV1()) {
+                if (network_active && !m_v2_only && pnode->m_transport->ShouldReconnectV1()) {
                     reconnections_to_add.push_back({
                         .proxy_override = pnode->m_proxy_override,
                         .addr_connect = pnode->addr,
@@ -3041,7 +3041,8 @@ void CConnman::ThreadOpenConnections(const std::vector<std::string> connect, std
             // network connections (if any) belong in the same netgroup, and the size of `outbound_ipv46_peer_netgroups` would only be 1.
             const bool count_failures{((int)outbound_ipv46_peer_netgroups.size() + outbound_privacy_network_peers) >= std::min(m_max_automatic_connections - 1, 2)};
             // Use BIP324 transport when both us and them have NODE_V2_P2P set.
-            const bool use_v2transport(addrConnect.nServices & GetLocalServices() & NODE_P2P_V2);
+            // AURA: with -v2only, always try v2 (there is no v1 fallback).
+            const bool use_v2transport(m_v2_only || (addrConnect.nServices & GetLocalServices() & NODE_P2P_V2));
             OpenNetworkConnection(/*addrConnect=*/addrConnect,
                                   /*fCountFailure=*/count_failures,
                                   /*grant_outbound=*/std::move(grant),
@@ -3196,6 +3197,9 @@ bool CConnman::OpenNetworkConnection(const CAddress& addrConnect,
     } else if (AlreadyConnectedToHost(pszDest)) {
         return false;
     }
+
+    // AURA: with -v2only every outbound connection is encrypted (v2), with no v1 fallback.
+    if (m_v2_only) use_v2transport = true;
 
     CNode* pnode = ConnectNode(addrConnect, pszDest, fCountFailure, conn_type, use_v2transport, proxy_override);
 
@@ -3425,7 +3429,7 @@ void CConnman::ThreadPrivateBroadcast()
             target_str += " through the proxy at " + proxy->ToString();
         }
 
-        const bool use_v2transport(addr.nServices & GetLocalServices() & NODE_P2P_V2);
+        const bool use_v2transport(m_v2_only || (addr.nServices & GetLocalServices() & NODE_P2P_V2));
 
         if (OpenNetworkConnection(addr,
                                   /*fCountFailure=*/true,

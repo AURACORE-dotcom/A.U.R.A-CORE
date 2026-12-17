@@ -44,6 +44,26 @@ already bound by the ECDH secret), so tampering with any key byte makes the two 
 different keys. The garbage terminator then never matches, or the version packet fails to
 authenticate, and the connection is dropped.
 
+## Encrypted only (`-v2only`, on by default)
+
+From v1.0.1, AURA nodes refuse peers that use the old unencrypted v1 protocol, incoming and
+outgoing. Every AURA release speaks the hybrid v2 transport, so AURA nodes still connect to
+each other as before; only clients that can't (or chose not to) encrypt are cut off.
+
+* Outgoing connections always use v2, and a failed v2 handshake is **not** retried
+  unencrypted (plain BIP324 would retry with v1).
+* An incoming peer that falls back to v1 is disconnected when its `version` message arrives
+  (`refusing unencrypted v1 peer`, with `-debug=net`).
+* `-v2only=0` is the opt-out: the node then also accepts v1 peers, as v1.0 did.
+* `-v2transport=0` turns encryption off completely, and with it `-v2only` (asking for both
+  `-v2only=1` and `-v2transport=0` is a startup error).
+* Default: on for mainnet, testnet4 and signet; off on regtest (the local test network, whose
+  test tools use v1).
+* At startup the log says `Encrypted only (-v2only=1)` or `Encrypted only is off (-v2only=0)`.
+
+Wallets, mining rewards and consensus are not affected. RPC users (explorers, the stratum
+bridge, `aura-cli`) are not affected either: RPC is a separate local connection.
+
 ## Failure handling
 
 * An `ek` that fails the FIPS 203 modulus check is refused at once
@@ -85,6 +105,8 @@ About 2.3 KB extra per new connection, once. Nothing changes per message.
 
 ## Tests
 
+* `test/functional/p2p_aura_v2only.py`: encrypted only refuses v1 peers both ways, does not
+  retry unencrypted, accepts v1.0-style peers over v2, and `-v2only=0` restores v1.
 * Unit: `bip324_tests/mlkem768_cross_check` (key pair and decapsulation checked against
   OpenSSL 4's ML-KEM), `bip324_tests/bip324_hybrid_handshake`,
   `net_tests/v2transport_hybrid_pq_test` and the full BIP324 transport scenario tests, which now

@@ -5,13 +5,8 @@
   <key>LSMinimumSystemVersion</key>
   <string>14</string>
 
-  <key>LSArchitecturePriority</key>
-  <array>
-    <string>x86_64</string>
-  </array>
-
   <key>CFBundleIconFile</key>
-  <string>bitcoin.icns</string>
+  <string>aura.icns</string>
 
   <key>CFBundlePackageType</key>
   <string>APPL</string>
@@ -34,16 +29,16 @@
   <string>????</string>
 
   <key>CFBundleExecutable</key>
-  <string>Bitcoin-Qt</string>
+  <string>AURA-Wallet</string>
 
   <key>CFBundleName</key>
-  <string>Bitcoin-Qt</string>
+  <string>AURA Wallet</string>
 
   <key>LSHasLocalizedDisplayName</key>
   <true/>
 
   <key>CFBundleIdentifier</key>
-  <string>org.bitcoinfoundation.Bitcoin-Qt</string>
+  <string>io.github.auracore-dotcom.AURA-Wallet</string>
 
   <key>CFBundleURLTypes</key>
   <array>
@@ -51,10 +46,10 @@
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>CFBundleURLName</key>
-      <string>org.bitcoin.BitcoinPayment</string>
+      <string>io.github.auracore-dotcom.AURAPayment</string>
       <key>CFBundleURLSchemes</key>
       <array>
-        <string>bitcoin</string>
+        <string>aura</string>
       </array>
     </dict>
   </array>

@@ -76,6 +76,7 @@ protocol's use of the same key.
 | Witness script | 8,000 bytes (fits a 4-of-4; a 5-key script is consensus-valid but not relayed) |
 | Each argument | 3,310 bytes |
 | Number of arguments | 100 |
+| Hashing opcodes (OP_RIPEMD160, OP_SHA1, OP_SHA256, OP_HASH160, OP_HASH256) | 16 per script (stops scripts that re-hash large items; consensus has no such limit) |
 
 Sizes in practice: a 1-of-1 spend is about 1,350 vbytes, and a 2-of-3 spend
 about 3,220 vbytes (a Bitcoin P2WPKH spend is about 68). Fees per transaction
@@ -117,7 +118,7 @@ the wallet refuses to pay any other kind of address. Elsewhere, ask for one with
 
 ```
 pq(<xprv>/9000h/<coin>h/0h/<0 or 1>/*)
-pqmulti(<k>,<KEY>,<KEY>,...)        (k-of-n, up to 16 keys, keys sorted)
+pqmulti(<k>,<KEY>,<KEY>,...)        (k-of-n, up to 4 keys, keys sorted, all different)
 ```
 
 - Each address's ML-DSA-65 seed is
@@ -173,6 +174,8 @@ works for a holder who keeps their key off any node.
 
 ## Not done yet
 
-- The GUI does not offer the new address type.
-- P2P encryption (BIP324) still uses secp256k1 key exchange. That protects
-  privacy only, not coins.
+- Signing messages (`signmessage`, and Sign/Verify Message in the GUI) with
+  quantum-safe keys.
+- Node-to-node encryption falls back to an unencrypted connection with peers
+  that don't support it (see [aura-encrypted-p2p.md](aura-encrypted-p2p.md)).
+  That affects privacy only, not coins.

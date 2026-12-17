@@ -8,6 +8,7 @@
 #include <wallet/rpc/wallet.h>
 
 #include <coins.h>
+#include <chainparams.h>
 #include <core_io.h>
 #include <key.h>
 #include <key_io.h>
@@ -226,7 +227,7 @@ static RPCMethod loadwallet()
     return RPCMethod{
         "loadwallet",
         "Loads a wallet from a wallet file or directory."
-                "\nNote that all wallet command-line options used when starting bitcoind will be"
+                "\nNote that all wallet command-line options used when starting aurad will be"
                 "\napplied to the new wallet.\n",
                 {
                     {"filename", RPCArg::Type::STR, RPCArg::Optional::NO, "The path to the directory of the wallet to be loaded, either absolute or relative to the \"wallets\" directory. The \"wallets\" directory is set by the -walletdir option and defaults to the \"wallets\" folder within the data directory."},
@@ -754,7 +755,7 @@ static RPCMethod createwalletdescriptor()
         "The address type must be one that the wallet does not already have a descriptor for."
         + HELP_REQUIRING_PASSPHRASE,
         {
-            {"type", RPCArg::Type::STR, RPCArg::Optional::NO, "The address type the descriptor will produce. Options are " + FormatAllOutputTypes() + "."},
+            {"type", RPCArg::Type::STR, RPCArg::Optional::NO, "The address type the descriptor will produce. Options are " + FormatWalletOutputTypes() + "."},
             {"options", RPCArg::Type::OBJ_NAMED_PARAMS, RPCArg::Optional::OMITTED, "", {
                 {"internal", RPCArg::Type::BOOL, RPCArg::DefaultHint{"Both external and internal will be generated unless this parameter is specified"}, "Whether to only make one descriptor that is internal (if parameter is true) or external (if parameter is false)"},
                 {"hdkey", RPCArg::Type::STR, RPCArg::DefaultHint{"The HD key used by all other active descriptors"}, "The HD key that the wallet knows the private key of, listed using 'gethdkeys', to use for this descriptor's key"},
@@ -769,8 +770,8 @@ static RPCMethod createwalletdescriptor()
             },
         },
         RPCExamples{
-            HelpExampleCli("createwalletdescriptor", "bech32m")
-            + HelpExampleRpc("createwalletdescriptor", R"("bech32m")")
+            HelpExampleCli("createwalletdescriptor", "pq")
+            + HelpExampleRpc("createwalletdescriptor", R"("pq")")
         },
         [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
         {
@@ -780,6 +781,9 @@ static RPCMethod createwalletdescriptor()
             std::optional<OutputType> output_type = ParseOutputType(request.params[0].get_str());
             if (!output_type) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("Unknown address type '%s'", request.params[0].get_str()));
+            }
+            if (pwallet->m_quantum_safe_only && *output_type != OutputType::PQ) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, QuantumSafeOnlyAddressError(*output_type).original);
             }
 
             UniValue options{request.params[1].isNull() ? UniValue::VOBJ : request.params[1]};

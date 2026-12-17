@@ -369,9 +369,22 @@ BOOST_AUTO_TEST_CASE(bip324_hybrid_handshake)
         BOOST_CHECK(initiator.IsHybrid() && responder.IsHybrid());
         initiator.GenerateKemKeyPair();
         BOOST_REQUIRE_EQUAL(initiator.GetOurKemData().size(), BIP324Cipher::KEM_PUBLIC_KEY_LEN);
-        // Wrong-size ML-KEM data is refused.
-        BOOST_CHECK(!BIP324Cipher(resp_key, MakeByteSpan(m_rng.rand256()), m_rng.randbytes<std::byte>(64))
-                         .InitializeHybrid(initiator.GetOurPubKey(), initiator.GetOurKemData().first(1000), false));
+        // Wrong-size ML-KEM data is refused, and the refused cipher's ML-KEM secrets are wiped
+        // right away (security review finding 104), not only when the cipher is destroyed.
+        {
+            BIP324Cipher bad(resp_key, MakeByteSpan(m_rng.rand256()), m_rng.randbytes<std::byte>(64));
+            BOOST_CHECK(bad.HasKemSecrets());
+            BOOST_CHECK(!bad.InitializeHybrid(initiator.GetOurPubKey(), initiator.GetOurKemData().first(1000), false));
+            BOOST_CHECK(!bad.HasKemSecrets());
+        }
+        // An initiator given a wrong-size ciphertext wipes its decapsulation key too.
+        {
+            BIP324Cipher bad_init(init_key, MakeByteSpan(m_rng.rand256()), m_rng.randbytes<std::byte>(BIP324Cipher::KEM_ENTROPY_LEN));
+            bad_init.GenerateKemKeyPair();
+            BOOST_CHECK(bad_init.HasKemSecrets());
+            BOOST_CHECK(!bad_init.InitializeHybrid(responder.GetOurPubKey(), std::vector<std::byte>(10), /*initiator=*/true));
+            BOOST_CHECK(!bad_init.HasKemSecrets());
+        }
 
         const int tamper = i % 4; // 0: none, 1: ciphertext, 2: ellswift key, 3: different network
         BOOST_REQUIRE(responder.InitializeHybrid(initiator.GetOurPubKey(), initiator.GetOurKemData(), /*initiator=*/false));
@@ -385,6 +398,7 @@ BOOST_AUTO_TEST_CASE(bip324_hybrid_handshake)
         } else {
             BOOST_REQUIRE(initiator.InitializeHybrid(resp_pub, ct, /*initiator=*/true));
         }
+        BOOST_CHECK(!initiator.HasKemSecrets() && !responder.HasKemSecrets());
         const bool agree = std::ranges::equal(initiator.GetSessionID(), responder.GetSessionID());
         BOOST_CHECK_EQUAL(agree, tamper == 0);
         if (tamper != 0) continue;

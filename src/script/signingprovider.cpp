@@ -112,7 +112,7 @@ uint256 PQSeedFromKeys(const CKey& root, const CKey& key)
     return hasher.GetSHA256();
 }
 
-bool PQKeyFromSeed(const uint256& seed, std::vector<unsigned char>& pq_pubkey, std::vector<unsigned char>& pq_secret)
+bool PQKeyFromSeed(const uint256& seed, std::vector<unsigned char>& pq_pubkey, mldsa65::SecretKey& pq_secret)
 {
     return mldsa65::KeyPairFromSeed(seed, pq_pubkey, pq_secret);
 }
@@ -135,13 +135,15 @@ bool FlatSigningProvider::GetPQSeedForPubKey(std::span<const unsigned char> pq_p
     for (const auto& [id, key] : keys) {
         uint256 candidate;
         std::copy(key.begin(), key.end(), reinterpret_cast<std::byte*>(candidate.begin()));
-        std::vector<unsigned char> pk, sk;
+        std::vector<unsigned char> pk;
+        mldsa65::SecretKey sk; // wiped when it goes out of scope
         const bool ok{PQKeyFromSeed(candidate, pk, sk) && std::ranges::equal(pk, pq_pubkey)};
-        memory_cleanse(sk.data(), sk.size());
         if (ok) {
             seed = candidate;
+            memory_cleanse(candidate.data(), candidate.size());
             return true;
         }
+        memory_cleanse(candidate.data(), candidate.size());
     }
     return false;
 }
