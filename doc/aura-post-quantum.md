@@ -174,6 +174,8 @@ works for a holder who keeps their key off any node.
 
 ## Not done yet
 
-- The GUI does not offer the new address type.
-- P2P encryption (BIP324) still uses secp256k1 key exchange. That protects
-  privacy only, not coins.
+- Signing messages (`signmessage`, and Sign/Verify Message in the GUI) with
+  quantum-safe keys.
+- Node-to-node encryption falls back to an unencrypted connection with peers
+  that don't support it (see [aura-encrypted-p2p.md](aura-encrypted-p2p.md)).
+  That affects privacy only, not coins.

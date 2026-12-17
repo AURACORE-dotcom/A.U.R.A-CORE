@@ -576,10 +576,18 @@ bool PSBTInputSignedAndVerified(const PartiallySignedTransaction& psbt, unsigned
         return false;
     }
     const CMutableTransaction& tx = *unsigned_tx;
+    // AURA: witness v2 (ML-DSA-65) inputs only verify with their own flag; without it a finished
+    // quantum-safe input looked unsigned, so send/sendall/walletprocesspsbt never completed.
+    script_verify_flags flags{STANDARD_SCRIPT_VERIFY_FLAGS};
+    {
+        int version;
+        std::vector<unsigned char> program;
+        if (utxo.scriptPubKey.IsWitnessProgram(version, program) && version == 2) flags |= SCRIPT_VERIFY_WITNESS_V2_PQ;
+    }
     if (txdata) {
-        return VerifyScript(input.final_script_sig, utxo.scriptPubKey, &input.final_script_witness, STANDARD_SCRIPT_VERIFY_FLAGS, MutableTransactionSignatureChecker{&tx, input_index, utxo.nValue, *txdata, MissingDataBehavior::FAIL});
+        return VerifyScript(input.final_script_sig, utxo.scriptPubKey, &input.final_script_witness, flags, MutableTransactionSignatureChecker{&tx, input_index, utxo.nValue, *txdata, MissingDataBehavior::FAIL});
     } else {
-        return VerifyScript(input.final_script_sig, utxo.scriptPubKey, &input.final_script_witness, STANDARD_SCRIPT_VERIFY_FLAGS, MutableTransactionSignatureChecker{&tx, input_index, utxo.nValue, MissingDataBehavior::FAIL});
+        return VerifyScript(input.final_script_sig, utxo.scriptPubKey, &input.final_script_witness, flags, MutableTransactionSignatureChecker{&tx, input_index, utxo.nValue, MissingDataBehavior::FAIL});
     }
 }
 

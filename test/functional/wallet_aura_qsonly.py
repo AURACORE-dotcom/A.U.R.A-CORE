@@ -112,6 +112,18 @@ class WalletAuraQuantumSafeOnlyTest(BitcoinTestFramework):
         txid = w.sendtoaddress(w.getnewaddress(), 1)
         assert txid in node.getrawmempool()
 
+        self.log.info("PSBT-based sends (send, walletprocesspsbt, sendall) finish quantum-safe inputs")
+        res = w.send([{w.getnewaddress(): 1}])
+        assert_equal(res["complete"], True)
+        assert res["txid"] in node.getrawmempool()
+        psbt = w.walletcreatefundedpsbt([], [{w.getnewaddress(): 1}])["psbt"]
+        processed = w.walletprocesspsbt(psbt)
+        assert_equal(processed["complete"], True)
+        assert_equal(node.analyzepsbt(processed["psbt"])["next"], "extractor")
+        res = w.sendall([w.getnewaddress()])
+        assert_equal(res["complete"], True)
+        assert res["txid"] in node.getrawmempool()
+
 
 if __name__ == '__main__':
     WalletAuraQuantumSafeOnlyTest(__file__).main()
