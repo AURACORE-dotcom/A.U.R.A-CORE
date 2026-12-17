@@ -471,6 +471,9 @@ CoinsResult AvailableCoins(const CWallet& wallet,
         if (type == TxoutType::WITNESS_UNKNOWN && script_solutions.at(0).at(0) == 2 && script_solutions.at(1).size() == WITNESS_V2_PQ_SIZE) {
             available_output_type = OutputType::PQ;
         }
+        if (type == TxoutType::WITNESS_UNKNOWN && script_solutions.at(0).at(0) == 3 && script_solutions.at(1).size() == WITNESS_V3_PQ44_SIZE) {
+            available_output_type = OutputType::PQ44;
+        }
         auto available_output = COutput(outpoint, output, nDepth, input_bytes, solvable, tx_safe, wtx.GetTxTime(), tx_from_me, feerate);
         if (wtx.GetTx()->version == TRUC_VERSION && nDepth == 0 && params.check_version_trucness) {
             unconfirmed_truc_coins.emplace_back(available_output_type, available_output);
@@ -1114,7 +1117,11 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         if (Params().GetConsensus().fPostQuantumOutputsOnly) {
             // Only outputs that can be spent later: a 32-byte witness v2 program (or data/anchor).
             // Other witness versions and lengths are allowed by consensus but anyone could take them.
-            if (!IsSpendableQuantumSafeOutput(GetScriptForDestination(recipient.dest))) {
+            // Compact witness v3 addresses (proposed) only once the network enforces their rules.
+            if (!IsSpendableQuantumSafeOutput(GetScriptForDestination(recipient.dest), wallet.CompactPQActive())) {
+                if (OutputTypeFromDestination(recipient.dest) == OutputType::PQ44) {
+                    return util::Error{_("This network only accepts quantum-safe addresses it enforces today. Compact (ML-DSA-44) addresses can't be used yet: the network has not switched them on, and coins sent to one before then could be taken by anyone.")};
+                }
                 return util::Error{_("This network only accepts quantum-safe addresses (witness v2, ML-DSA-65); the address you are paying is not one")};
             }
         }
@@ -1131,11 +1138,11 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
 
     // AURA: change must be quantum-safe too, whether it goes to a chosen address or a new one.
     if (wallet.m_quantum_safe_only) {
-        if (coin_control.m_change_type && *coin_control.m_change_type != OutputType::PQ) {
+        if (coin_control.m_change_type && !IsQuantumSafeOutputType(*coin_control.m_change_type)) {
             return util::Error{QuantumSafeOnlyAddressError(*coin_control.m_change_type)};
         }
         if (!std::get_if<CNoDestination>(&coin_control.destChange) &&
-            !IsSpendableQuantumSafeOutput(GetScriptForDestination(coin_control.destChange))) {
+            !IsSpendableQuantumSafeOutput(GetScriptForDestination(coin_control.destChange), wallet.CompactPQActive())) {
             return util::Error{_("This network only accepts quantum-safe addresses (witness v2, ML-DSA-65); the change address is not one")};
         }
     }

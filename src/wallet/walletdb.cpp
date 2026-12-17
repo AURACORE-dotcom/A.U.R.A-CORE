@@ -7,6 +7,8 @@
 
 #include <wallet/walletdb.h>
 
+#include <crypto/mldsa.h>
+
 #include <common/system.h>
 #include <key_io.h>
 #include <primitives/transaction_identifier.h>
@@ -869,7 +871,8 @@ static DBErrors LoadDescriptorWalletRecords(CWallet* pwallet, DatabaseBatch& bat
             key >> source;
             std::vector<unsigned char> pq_pubkey;
             value >> pq_pubkey;
-            if (pq_pubkey.size() != 1952) {
+            // ML-DSA-65 (pq) or, for the proposed compact pq44() descriptors, ML-DSA-44.
+            if (pq_pubkey.size() != mldsa65::PUBLIC_KEY_SIZE && pq_pubkey.size() != mldsa44::PUBLIC_KEY_SIZE) {
                 err = "Error reading wallet database: descriptor ML-DSA public key has invalid size";
                 return DBErrors::CORRUPT;
             }

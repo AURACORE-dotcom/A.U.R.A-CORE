@@ -9,6 +9,7 @@
 
 #include <addresstype.h>
 #include <chainparams.h>
+#include <deploymentstatus.h>
 #include <blockfilter.h>
 #include <chain.h>
 #include <coins.h>
@@ -1688,12 +1689,19 @@ bool CWallet::IsHDEnabled() const
     return result;
 }
 
+/** AURA (proposed): whether this network has a compact witness v3 deployment scheduled (it may not be active yet). */
+static bool CompactPQScheduled()
+{
+    return DeploymentEnabled(Params().GetConsensus(), Consensus::DEPLOYMENT_COMPACTPQ);
+}
+
 /** AURA: the output types a wallet keeps descriptors for: Bitcoin's four, plus
- *  witness v2 (ML-DSA-65) on chains that have it. */
+ *  witness v2 (ML-DSA-65) on chains that have it, and compact witness v3 (ML-DSA-44) once scheduled. */
 static std::vector<OutputType> WalletOutputTypes()
 {
     std::vector<OutputType> types(OUTPUT_TYPES.begin(), OUTPUT_TYPES.end());
     if (Params().GetConsensus().fWitnessV2PQ) types.push_back(OutputType::PQ);
+    if (Params().GetConsensus().fWitnessV2PQ && CompactPQScheduled()) types.push_back(OutputType::PQ44);
     return types;
 }
 
@@ -2038,7 +2046,11 @@ SigningResult CWallet::SignMessage(const std::string& message, const PKHash& pkh
 OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& change_type, const std::vector<CRecipient>& vecSend) const
 {
     // If -changetype is specified, always use that change type.
+    // (AURA: compact change only while the network enforces compact rules; standard quantum-safe otherwise.)
     if (change_type) {
+        if (*change_type == OutputType::PQ44 && !(CompactPQActive() && GetScriptPubKeyMan(OutputType::PQ44, /*internal=*/true))) {
+            return OutputType::PQ;
+        }
         return *change_type;
     }
 
@@ -2054,7 +2066,7 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
     bool any_pkh{false};
 
     for (const auto& recipient : vecSend) {
-        if (OutputTypeFromDestination(recipient.dest) == OutputType::PQ) {
+        if (const auto t{OutputTypeFromDestination(recipient.dest)}; t && IsQuantumSafeOutputType(*t)) {
             any_pq = true;
         } else if (std::get_if<WitnessV1Taproot>(&recipient.dest)) {
             any_tr = true;
@@ -2067,6 +2079,10 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
         }
     }
 
+    // AURA (proposed): compact change when compact addresses are the default and the network enforces them.
+    if (m_default_address_type == OutputType::PQ44 && GetScriptPubKeyMan(OutputType::PQ44, /*internal=*/true) && CompactPQActive()) {
+        return OutputType::PQ44;
+    }
     // AURA: quantum-safe change when paying a quantum-safe address, or by default where it is the default.
     const bool has_pq_spkman(GetScriptPubKeyMan(OutputType::PQ, /*internal=*/true));
     if (has_pq_spkman && (any_pq || m_default_address_type == OutputType::PQ)) {
@@ -2398,6 +2414,14 @@ bool CWallet::TopUpKeyPool(unsigned int kpSize)
     return res;
 }
 
+static util::Result<void> CheckCompactAllowed(const CWallet& wallet, OutputType type)
+{
+    if (type == OutputType::PQ44 && !wallet.CompactPQActive()) {
+        return util::Error{_("Compact (ML-DSA-44) addresses can't be used yet: the network has not switched them on, and coins sent to one before then could be taken by anyone.")};
+    }
+    return {};
+}
+
 bilingual_str QuantumSafeOnlyAddressError(OutputType type)
 {
     return strprintf(_("This network only accepts quantum-safe addresses, so the wallet can't make a '%s' address. Use address type 'pq' (the default)."),
@@ -2407,9 +2431,10 @@ bilingual_str QuantumSafeOnlyAddressError(OutputType type)
 util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, const std::string& label)
 {
     LOCK(cs_wallet);
-    if (m_quantum_safe_only && type != OutputType::PQ) {
+    if (m_quantum_safe_only && !IsQuantumSafeOutputType(type)) {
         return util::Error{QuantumSafeOnlyAddressError(type)};
     }
+    if (auto res{CheckCompactAllowed(*this, type)}; !res) return util::Error{util::ErrorString(res)};
     auto spk_man = GetScriptPubKeyMan(type, /*internal=*/false);
     if (!spk_man) {
         return util::Error{strprintf(_("Error: No %s addresses available."), FormatOutputType(type))};
@@ -2426,9 +2451,10 @@ util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, c
 util::Result<CTxDestination> CWallet::GetNewChangeDestination(const OutputType type)
 {
     LOCK(cs_wallet);
-    if (m_quantum_safe_only && type != OutputType::PQ) {
+    if (m_quantum_safe_only && !IsQuantumSafeOutputType(type)) {
         return util::Error{QuantumSafeOnlyAddressError(type)};
     }
+    if (auto res{CheckCompactAllowed(*this, type)}; !res) return util::Error{util::ErrorString(res)};
 
     ReserveDestination reservedest(this, type);
     auto op_dest = reservedest.GetReservedDestination(true);
@@ -2752,11 +2778,13 @@ bool CWallet::LoadWalletArgs(std::shared_ptr<CWallet> wallet, const WalletContex
             return false;
         }
         wallet->m_default_address_type = parsed.value();
-        if (Params().GetConsensus().fPostQuantumOutputsOnly && *parsed != OutputType::PQ) {
+        if (Params().GetConsensus().fPostQuantumOutputsOnly && !IsQuantumSafeOutputType(*parsed)) {
             warnings.push_back(strprintf(_("-addresstype=%s is ignored: this network only accepts quantum-safe addresses, so the wallet uses 'pq'."), args.GetArg("-addresstype", "")));
             wallet->m_default_address_type = OutputType::PQ;
         }
-        if (Params().GetConsensus().fPostQuantumOutputsOnly && args.GetArg("-changetype", "").empty()) wallet->m_default_change_type = OutputType::PQ;
+        // Change follows the quantum-safe address type: pq, or compact (which falls back to pq while
+        // the network hasn't switched compact addresses on; see TransactionChangeType).
+        if (Params().GetConsensus().fPostQuantumOutputsOnly && args.GetArg("-changetype", "").empty()) wallet->m_default_change_type = wallet->m_default_address_type;
     } else if (Params().GetConsensus().fPostQuantumOutputsOnly) {
         // AURA: chains that only accept quantum-safe outputs default to witness v2 addresses and change.
         wallet->m_default_address_type = OutputType::PQ;
@@ -2770,7 +2798,7 @@ bool CWallet::LoadWalletArgs(std::shared_ptr<CWallet> wallet, const WalletContex
             return false;
         }
         wallet->m_default_change_type = parsed.value();
-        if (Params().GetConsensus().fPostQuantumOutputsOnly && *parsed != OutputType::PQ) {
+        if (Params().GetConsensus().fPostQuantumOutputsOnly && !IsQuantumSafeOutputType(*parsed)) {
             warnings.push_back(strprintf(_("-changetype=%s is ignored: this network only accepts quantum-safe addresses, so the wallet uses 'pq'."), args.GetArg("-changetype", "")));
             wallet->m_default_change_type = OutputType::PQ;
         }
@@ -3009,7 +3037,7 @@ std::shared_ptr<CWallet> CWallet::LoadExisting(WalletContext& context, const std
         for (bool internal : {false, true}) {
             for (OutputType t : WalletOutputTypes()) {
                 if (!walletInstance->GetScriptPubKeyMan(t, internal)) continue;
-                (t == OutputType::PQ ? has_pq : has_classical) = true;
+                (IsQuantumSafeOutputType(t) ? has_pq : has_classical) = true;
             }
         }
         if (has_classical) {
@@ -3427,8 +3455,8 @@ void CWallet::SetupDescriptorScriptPubKeyMans(WalletBatch& batch, const CExtKey&
     AssertLockHeld(cs_wallet);
     // AURA: on chains that only accept quantum-safe outputs, new wallets get only quantum-safe
     // (witness v2, ML-DSA-65) descriptors, so they can never hand out an address nobody can pay.
-    const std::vector<OutputType> types{m_quantum_safe_only ?
-                                            std::vector<OutputType>{OutputType::PQ} : WalletOutputTypes()};
+    std::vector<OutputType> types{WalletOutputTypes()};
+    if (m_quantum_safe_only) std::erase_if(types, [](OutputType t) { return !IsQuantumSafeOutputType(t); });
     for (bool internal : {false, true}) {
         for (OutputType t : types) {
             SetupDescriptorScriptPubKeyMan(batch, master_key, t, internal);

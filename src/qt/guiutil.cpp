@@ -138,7 +138,8 @@ bool IsQuantumSafeAddress(const QString& address)
 {
     const CTxDestination dest{DecodeDestination(address.toStdString())};
     if (!IsValidDestination(dest)) return false;
-    return OutputTypeFromDestination(dest) == OutputType::PQ;
+    const auto type{OutputTypeFromDestination(dest)};
+    return type && IsQuantumSafeOutputType(*type);
 }
 
 QString QuantumSafeAddressPrefix()

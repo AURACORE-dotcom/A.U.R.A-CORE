@@ -19,6 +19,7 @@ static const std::string OUTPUT_TYPE_STRING_P2SH_SEGWIT = "p2sh-segwit";
 static const std::string OUTPUT_TYPE_STRING_BECH32 = "bech32";
 static const std::string OUTPUT_TYPE_STRING_BECH32M = "bech32m";
 static const std::string OUTPUT_TYPE_STRING_PQ = "pq";
+static const std::string OUTPUT_TYPE_STRING_PQ44 = "compact";
 static const std::string OUTPUT_TYPE_STRING_UNKNOWN = "unknown";
 
 std::optional<OutputType> ParseOutputType(std::string_view type)
@@ -33,6 +34,8 @@ std::optional<OutputType> ParseOutputType(std::string_view type)
         return OutputType::BECH32M;
     } else if (type == OUTPUT_TYPE_STRING_PQ) {
         return OutputType::PQ;
+    } else if (type == OUTPUT_TYPE_STRING_PQ44) {
+        return OutputType::PQ44;
     }
     return std::nullopt;
 }
@@ -45,6 +48,7 @@ const std::string& FormatOutputType(OutputType type)
     case OutputType::BECH32: return OUTPUT_TYPE_STRING_BECH32;
     case OutputType::BECH32M: return OUTPUT_TYPE_STRING_BECH32M;
     case OutputType::PQ: return OUTPUT_TYPE_STRING_PQ;
+    case OutputType::PQ44: return OUTPUT_TYPE_STRING_PQ44;
     case OutputType::UNKNOWN: return OUTPUT_TYPE_STRING_UNKNOWN;
     } // no default case, so the compiler can warn about missing cases
     AssertUnreachable();
@@ -58,6 +62,7 @@ std::string FormatAllOutputTypes()
 std::string FormatWalletOutputTypes()
 {
     return "\"" + FormatOutputType(OutputType::PQ) + "\" (quantum-safe, the only type on AURA's main, test and signet networks), "
+           "\"" + FormatOutputType(OutputType::PQ44) + "\" (quantum-safe with smaller ML-DSA-44 signatures; proposed, only once the network switches it on), "
            "or on regtest also " + FormatAllOutputTypes();
 }
 
@@ -83,7 +88,8 @@ CTxDestination AddAndGetDestinationForScript(FlatSigningProvider& keystore, cons
     }
     case OutputType::BECH32M:
     case OutputType::PQ:
-    case OutputType::UNKNOWN: {} // This function should not be used for BECH32M, PQ or UNKNOWN, so let it assert
+    case OutputType::PQ44:
+    case OutputType::UNKNOWN: {} // This function should not be used for BECH32M, PQ, PQ44 or UNKNOWN, so let it assert
     } // no default case, so the compiler can warn about missing cases
     AssertUnreachable();
 }
@@ -99,6 +105,9 @@ std::optional<OutputType> OutputTypeFromDestination(const CTxDestination& dest) 
     }
     if (const auto* unk = std::get_if<WitnessUnknown>(&dest); unk && unk->GetWitnessVersion() == 2 && unk->GetWitnessProgram().size() == 32) {
         return OutputType::PQ;
+    }
+    if (const auto* unk = std::get_if<WitnessUnknown>(&dest); unk && unk->GetWitnessVersion() == 3 && unk->GetWitnessProgram().size() == 32) {
+        return OutputType::PQ44;
     }
     if (std::holds_alternative<WitnessV1Taproot>(dest) ||
         std::holds_alternative<WitnessUnknown>(dest)) {

@@ -21,6 +21,7 @@ enum class OutputType {
     BECH32,
     BECH32M,
     PQ, //!< AURA witness v2 (ML-DSA-65), bech32m with witness version 2
+    PQ44, //!< AURA (proposed) compact witness v3 (ML-DSA-44), bech32m with witness version 3: "compact"
     UNKNOWN,
 };
 
@@ -31,6 +32,9 @@ inline constexpr auto OUTPUT_TYPES = std::array{
     OutputType::BECH32M,
 };
 // (OutputType::PQ is not in OUTPUT_TYPES: wallets add it only on chains with witness v2.)
+
+/** AURA: a quantum-safe address type (witness v2 "pq", or the proposed witness v3 "compact"). */
+constexpr bool IsQuantumSafeOutputType(OutputType type) { return type == OutputType::PQ || type == OutputType::PQ44; }
 
 std::optional<OutputType> ParseOutputType(std::string_view str);
 const std::string& FormatOutputType(OutputType type);

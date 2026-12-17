@@ -131,9 +131,11 @@ bool MutableTransactionSignatureCreator::CreatePQSig(const SigningProvider& prov
     uint256 seed;
     if (!provider.GetPQKeySource(pq_pubkey, source) || !provider.GetPQSeed(source, seed)) return false;
     // The expanded secret key lives in wiping memory, so it is cleared on every return path below.
+    // The key size says which scheme: ML-DSA-44 (witness v3, proposed) or ML-DSA-65 (witness v2).
+    const bool compact{pq_pubkey.size() == mldsa44::PUBLIC_KEY_SIZE};
     std::vector<unsigned char> pk;
     mldsa65::SecretKey sk;
-    const bool have_key{PQKeyFromSeed(seed, pk, sk)};
+    const bool have_key{PQAnyKeyFromSeed(seed, pq_pubkey.size(), pk, sk)};
     memory_cleanse(seed.data(), seed.size());
     if (!have_key || !std::ranges::equal(pk, pq_pubkey)) return false;
 
@@ -145,11 +147,12 @@ bool MutableTransactionSignatureCreator::CreatePQSig(const SigningProvider& prov
     execdata.m_codeseparator_pos_init = true;
     execdata.m_codeseparator_pos = 0xFFFFFFFF;
     uint256 hash;
-    if (!SignatureHashSchnorr(hash, execdata, m_txto, nIn, m_options.sighash_type, SigVersion::WITNESS_V2_PQ, *m_txdata, MissingDataBehavior::FAIL)) return false;
+    if (!SignatureHashSchnorr(hash, execdata, m_txto, nIn, m_options.sighash_type, compact ? SigVersion::WITNESS_V3_PQ44 : SigVersion::WITNESS_V2_PQ, *m_txdata, MissingDataBehavior::FAIL)) return false;
     // Hedged signing: fresh randomness, as FIPS 204 recommends.
     std::array<unsigned char, mldsa65::RANDOMNESS_SIZE> rnd;
     GetStrongRandBytes(rnd);
-    const bool ok{mldsa65::Sign(sig, hash, MakeUCharSpan(PQ_SIGNATURE_CONTEXT), sk, rnd)};
+    const bool ok{compact ? mldsa44::Sign(sig, hash, MakeUCharSpan(PQ44_SIGNATURE_CONTEXT), sk, rnd)
+                          : mldsa65::Sign(sig, hash, MakeUCharSpan(PQ_SIGNATURE_CONTEXT), sk, rnd)};
     memory_cleanse(rnd.data(), rnd.size());
     if (!ok) return false;
     if (m_options.sighash_type) sig.push_back(m_options.sighash_type);
@@ -789,11 +792,14 @@ static script_verify_flags SignVerifyFlags(const CScript& script_pubkey)
     int version;
     std::vector<unsigned char> program;
     if (script_pubkey.IsWitnessProgram(version, program) && version == 2) return STANDARD_SCRIPT_VERIFY_FLAGS | SCRIPT_VERIFY_WITNESS_V2_PQ;
+    // AURA (proposed compact witness v3): check with its rules; the network only relays these once active.
+    if (script_pubkey.IsWitnessProgram(version, program) && version == 3) return (STANDARD_SCRIPT_VERIFY_FLAGS & ~SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM) | SCRIPT_VERIFY_WITNESS_V3_PQ44;
     return STANDARD_SCRIPT_VERIFY_FLAGS;
 }
 
-/** AURA: the ML-DSA-65 keys and threshold of a witness v2 script (<pk> CHECKSIG, or the CHECKSIGADD k-of-n form). */
-static std::optional<std::pair<std::vector<std::vector<unsigned char>>, int>> ParsePQScript(const CScript& script)
+/** AURA: the ML-DSA keys and threshold of a witness v2 (ML-DSA-65, key_size 1952) or v3 (ML-DSA-44,
+ *  key_size 1312) script: <pk> CHECKSIG, or the CHECKSIGADD k-of-n form. */
+static std::optional<std::pair<std::vector<std::vector<unsigned char>>, int>> ParsePQScript(const CScript& script, size_t key_size)
 {
     std::vector<std::vector<unsigned char>> keys;
     std::vector<std::pair<opcodetype, std::vector<unsigned char>>> ops;
@@ -804,7 +810,7 @@ static std::optional<std::pair<std::vector<std::vector<unsigned char>>, int>> Pa
         ops.emplace_back(op, data);
     }
     size_t i{0};
-    while (i + 1 < ops.size() && ops[i].second.size() == mldsa65::PUBLIC_KEY_SIZE &&
+    while (i + 1 < ops.size() && ops[i].second.size() == key_size &&
            ops[i + 1].first == (keys.empty() ? OP_CHECKSIG : OP_CHECKSIGADD)) {
         keys.push_back(ops[i].second);
         i += 2;
@@ -835,7 +841,10 @@ static bool ProducePQSignature(const SigningProvider& provider, const BaseSignat
     uint256 script_hash;
     CSHA256().Write(script.data(), script.size()).Finalize(script_hash.begin());
     if (script.empty() || !std::ranges::equal(script_hash, program)) return false;
-    const auto parsed{ParsePQScript(script)};
+    int version;
+    std::vector<unsigned char> unused_program;
+    if (!script_pubkey.IsWitnessProgram(version, unused_program)) return false;
+    const auto parsed{ParsePQScript(script, version == 3 ? mldsa44::PUBLIC_KEY_SIZE : mldsa65::PUBLIC_KEY_SIZE)};
     if (!parsed) return false;
     const auto& [keys, threshold] = *parsed;
     sigdata.witness_script = script;
@@ -873,7 +882,8 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
     {
         int version;
         std::vector<unsigned char> program;
-        if (fromPubKey.IsWitnessProgram(version, program) && version == 2 && program.size() == WITNESS_V2_PQ_SIZE) {
+        if (fromPubKey.IsWitnessProgram(version, program) &&
+            ((version == 2 && program.size() == WITNESS_V2_PQ_SIZE) || (version == 3 && program.size() == WITNESS_V3_PQ44_SIZE))) {
             return ProducePQSignature(provider, creator, fromPubKey, program, sigdata);
         }
     }
@@ -1132,7 +1142,7 @@ public:
     bool CreatePQSig(const SigningProvider& provider, std::vector<unsigned char>& sig, std::span<const unsigned char> pq_pubkey, const uint256& script_hash) const override
     {
         // Largest form (with a hash-type byte), so fee estimates never fall short.
-        sig.assign(mldsa65::SIGNATURE_SIZE + 1, '\000');
+        sig.assign((pq_pubkey.size() == mldsa44::PUBLIC_KEY_SIZE ? mldsa44::SIGNATURE_SIZE : mldsa65::SIGNATURE_SIZE) + 1, '\000');
         sig.back() = SIGHASH_ALL;
         return true;
     }

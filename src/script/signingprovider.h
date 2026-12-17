@@ -378,4 +378,16 @@ uint256 PQSeedFromKeys(const CKey& root, const CKey& key);
 /** The ML-DSA-65 key pair for a seed from PQSeedFromKeys. */
 bool PQKeyFromSeed(const uint256& seed, std::vector<unsigned char>& pq_pubkey, mldsa65::SecretKey& pq_secret);
 
+/**
+ * AURA (proposed compact witness v3): the ML-DSA-44 key pair for a seed from PQSeedFromKeys.
+ * The ML-DSA-44 seed is TaggedHash("AURA/MLDSA44/KeyGen", seed), so the two key types made
+ * from one seed are unrelated.
+ */
+bool PQ44KeyFromSeed(const uint256& seed, std::vector<unsigned char>& pq_pubkey, mldsa65::SecretKey& pq_secret);
+/** The key pair of the scheme whose public keys are `pubkey_size` bytes (ML-DSA-44 or ML-DSA-65). */
+bool PQAnyKeyFromSeed(const uint256& seed, size_t pubkey_size, std::vector<unsigned char>& pq_pubkey, mldsa65::SecretKey& pq_secret);
+/** AURA: the map key for the ML-DSA-44 key of a pq44() key expression, so it never clashes with the
+ *  same key's ML-DSA-65 entry (which uses the key's own id). */
+CKeyID PQ44KeyID(const CKeyID& source);
+
 #endif // BITCOIN_SCRIPT_SIGNINGPROVIDER_H

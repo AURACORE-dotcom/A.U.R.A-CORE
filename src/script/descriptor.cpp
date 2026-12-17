@@ -1477,12 +1477,16 @@ public:
 };
 
 /** Size of the witness v2 script for n ML-DSA-65 keys (threshold form adds <k> OP_NUMEQUAL). */
-constexpr size_t PQScriptSize(size_t n_keys, bool multi) { return n_keys * (3 + 1952 + 1) + (multi ? 2 : 0); }
+constexpr size_t PQScriptSize(size_t n_keys, bool multi, size_t key_size = 1952) { return n_keys * (3 + key_size + 1) + (multi ? 2 : 0); }
 /** The most keys a pqmulti() may have so that its script stays within the standard (relay) size. */
 constexpr unsigned MAX_PQMULTI_KEYS{4};
 static_assert(PQScriptSize(MAX_PQMULTI_KEYS, true) <= MAX_STANDARD_PQ_SCRIPT_SIZE);
 static_assert(PQScriptSize(MAX_PQMULTI_KEYS + 1, true) > MAX_STANDARD_PQ_SCRIPT_SIZE);
 static_assert(PQScriptSize(MAX_PQMULTI_KEYS, true) <= MAX_SCRIPT_SIZE);
+/** The same for pq44multi() (proposed compact witness v3, ML-DSA-44 keys). */
+constexpr unsigned MAX_PQ44MULTI_KEYS{6};
+static_assert(PQScriptSize(MAX_PQ44MULTI_KEYS, true, 1312) <= MAX_STANDARD_PQ_SCRIPT_SIZE);
+static_assert(PQScriptSize(MAX_PQ44MULTI_KEYS + 1, true, 1312) > MAX_STANDARD_PQ_SCRIPT_SIZE);
 
 /** AURA: a parsed pq(KEY) or pqmulti(k,KEY,...) descriptor (witness v2, ML-DSA-65).
  *
@@ -1497,6 +1501,12 @@ static_assert(PQScriptSize(MAX_PQMULTI_KEYS, true) <= MAX_SCRIPT_SIZE);
 class PQDescriptor final : public DescriptorImpl
 {
     const int m_threshold; //!< 0 for pq(KEY)
+    //! AURA (proposed): pq44()/pq44multi(), compact witness v3 with ML-DSA-44 keys (OP_3 <SHA256(script)>)
+    const bool m_compact;
+    //! Where this descriptor's ML-DSA key for a key expression is kept: the key's id, or for
+    //! ML-DSA-44 a separate id, so one key used in both pq() and pq44() keeps two entries.
+    CKeyID MapID(const CKeyID& id) const { return m_compact ? PQ44KeyID(id) : id; }
+    size_t KeySize() const { return m_compact ? mldsa44::PUBLIC_KEY_SIZE : mldsa65::PUBLIC_KEY_SIZE; }
     std::map<CKeyID, std::vector<unsigned char>> m_known_pq; //!< ML-DSA keys already known (inferred descriptors)
     std::vector<std::vector<unsigned char>> m_raw_pq; //!< standalone ML-DSA-65 public keys (hex or mldsaseed() arguments)
 
@@ -1512,7 +1522,7 @@ class PQDescriptor final : public DescriptorImpl
         if (const auto root_xpub{m_pubkey_args[i]->GetRootExtPubKey()}) {
             if (!arg.GetKey(root_xpub->pubkey.GetID(), root)) return std::nullopt;
         }
-        return std::make_pair(id, PQSeedFromKeys(root, key));
+        return std::make_pair(MapID(id), PQSeedFromKeys(root, key));
     }
 
     void ExpandPQPrivate(int pos, const SigningProvider& provider, FlatSigningProvider& out) const override
@@ -1548,7 +1558,7 @@ protected:
     bool ResolvePQKeys(int pos, const SigningProvider& arg, const std::vector<CPubKey>& pubkeys, const DescriptorCache* read_cache, FlatSigningProvider& out, DescriptorCache* write_cache) const override
     {
         for (size_t i{0}; i < pubkeys.size(); ++i) {
-            const CKeyID id{pubkeys[i].GetID()};
+            const CKeyID id{MapID(pubkeys[i].GetID())};
             if (out.pq_pubkeys.contains(id)) continue;
             std::vector<unsigned char> pq_pubkey;
             if (const auto it{m_known_pq.find(id)}; it != m_known_pq.end()) {
@@ -1556,7 +1566,7 @@ protected:
             } else if (!read_cache || !read_cache->GetCachedPQPubKey(id, pq_pubkey)) {
                 auto seed{PQSeed(i, pos, arg)};
                 mldsa65::SecretKey pq_secret; // wiped when it goes out of scope
-                const bool ok{seed && seed->first == id && PQKeyFromSeed(seed->second, pq_pubkey, pq_secret)};
+                const bool ok{seed && seed->first == id && PQAnyKeyFromSeed(seed->second, KeySize(), pq_pubkey, pq_secret)};
                 if (seed) memory_cleanse(seed->second.data(), seed->second.size());
                 if (!ok) return false;
                 if (write_cache) write_cache->CachePQPubKey(id, pq_pubkey);
@@ -1568,7 +1578,7 @@ protected:
         // (the same xpub path twice, or an mldsaseed() next to its own public key), and a key that
         // appears twice in a k-of-n script lets one holder count twice toward the threshold.
         std::vector<std::span<const unsigned char>> final_keys;
-        for (const auto& pubkey : pubkeys) final_keys.emplace_back(out.pq_pubkeys.at(pubkey.GetID()));
+        for (const auto& pubkey : pubkeys) final_keys.emplace_back(out.pq_pubkeys.at(MapID(pubkey.GetID())));
         for (const auto& pk : m_raw_pq) final_keys.emplace_back(pk);
         std::ranges::sort(final_keys, [](auto a, auto b) { return std::ranges::lexicographical_compare(a, b); });
         if (std::ranges::adjacent_find(final_keys, [](auto a, auto b) { return std::ranges::equal(a, b); }) != final_keys.end()) return false;
@@ -1578,7 +1588,7 @@ protected:
     std::vector<CScript> MakeScripts(const std::vector<CPubKey>& keys, std::span<const CScript>, FlatSigningProvider& out) const override
     {
         std::vector<std::vector<unsigned char>> pq_keys;
-        for (const auto& key : keys) pq_keys.push_back(out.pq_pubkeys.at(key.GetID()));
+        for (const auto& key : keys) pq_keys.push_back(out.pq_pubkeys.at(MapID(key.GetID())));
         for (const auto& pk : m_raw_pq) pq_keys.push_back(pk);
         std::sort(pq_keys.begin(), pq_keys.end());
         CScript script;
@@ -1589,11 +1599,12 @@ protected:
         out.scripts.emplace(CScriptID(script), script);
         uint256 hash;
         CSHA256().Write(script.data(), script.size()).Finalize(hash.begin());
-        return Vector(CScript() << OP_2 << ToByteVector(hash));
+        return Vector(CScript() << (m_compact ? OP_3 : OP_2) << ToByteVector(hash));
     }
 public:
-    PQDescriptor(std::vector<std::unique_ptr<PubkeyProvider>> providers, int threshold, std::map<CKeyID, std::vector<unsigned char>> known_pq = {}, std::vector<std::vector<unsigned char>> raw_pq = {})
-        : DescriptorImpl(std::move(providers), threshold ? "pqmulti" : "pq"), m_threshold(threshold), m_known_pq(std::move(known_pq)), m_raw_pq(std::move(raw_pq)) {}
+    PQDescriptor(std::vector<std::unique_ptr<PubkeyProvider>> providers, int threshold, std::map<CKeyID, std::vector<unsigned char>> known_pq = {}, std::vector<std::vector<unsigned char>> raw_pq = {}, bool compact = false)
+        : DescriptorImpl(std::move(providers), compact ? (threshold ? "pq44multi" : "pq44") : (threshold ? "pqmulti" : "pq")),
+          m_threshold(threshold), m_compact(compact), m_known_pq(std::move(known_pq)), m_raw_pq(std::move(raw_pq)) {}
 
     bool IsSolvable() const override { return true; }
 
@@ -1608,7 +1619,7 @@ public:
         }
         return true;
     }
-    std::optional<OutputType> GetOutputType() const override { return OutputType::PQ; }
+    std::optional<OutputType> GetOutputType() const override { return m_compact ? OutputType::PQ44 : OutputType::PQ; }
     bool IsSingleType() const final { return true; }
 
     std::optional<int64_t> ScriptSize() const override { return 1 + 1 + 32; }
@@ -1617,9 +1628,10 @@ public:
     {
         const int64_t n_keys = m_pubkey_args.size() + m_raw_pq.size();
         const int64_t n_sigs = m_threshold ? m_threshold : 1;
-        const int64_t script_size = n_keys * (3 + 1952 + 1) + (m_threshold ? 2 : 0);
+        const int64_t script_size = PQScriptSize(n_keys, m_threshold, KeySize());
+        const int64_t sig_size = (m_compact ? mldsa44::SIGNATURE_SIZE : mldsa65::SIGNATURE_SIZE) + 1;
         // Witness: item count, k signatures (with a hash-type byte at most), n - k empty items, the script.
-        return 1 + n_sigs * (3 + 3310) + (n_keys - n_sigs) + GetSizeOfCompactSize(script_size) + script_size;
+        return 1 + n_sigs * (GetSizeOfCompactSize(sig_size) + sig_size) + (n_keys - n_sigs) + GetSizeOfCompactSize(script_size) + script_size;
     }
 
     std::optional<int64_t> MaxSatisfactionElems() const override { return m_pubkey_args.size() + m_raw_pq.size() + 1; }
@@ -1629,7 +1641,7 @@ public:
         std::vector<std::unique_ptr<PubkeyProvider>> providers;
         providers.reserve(m_pubkey_args.size());
         for (const auto& arg : m_pubkey_args) providers.push_back(arg->Clone());
-        return std::make_unique<PQDescriptor>(std::move(providers), m_threshold, m_known_pq, m_raw_pq);
+        return std::make_unique<PQDescriptor>(std::move(providers), m_threshold, m_known_pq, m_raw_pq, m_compact);
     }
 };
 
@@ -2702,16 +2714,26 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         error = "Can only have multi_a/sortedmulti_a inside tr()";
         return {};
     }
-    // AURA: pq(KEY) and pqmulti(k,KEY,...), witness v2 (ML-DSA-65), top level only.
-    const bool pq_single = Func("pq", expr);
-    const bool pq_multi = !pq_single && Func("pqmulti", expr);
+    // AURA: pq(KEY) and pqmulti(k,KEY,...), witness v2 (ML-DSA-65), top level only; and the
+    // proposed compact forms pq44(KEY) and pq44multi(k,KEY,...), witness v3 (ML-DSA-44).
+    bool pq_compact{false};
+    bool pq_single = Func("pq", expr);
+    bool pq_multi = !pq_single && Func("pqmulti", expr);
+    if (!pq_single && !pq_multi) {
+        pq_single = Func("pq44", expr);
+        pq_multi = !pq_single && Func("pq44multi", expr);
+        pq_compact = pq_single || pq_multi;
+    }
+    const size_t pq_key_size{pq_compact ? mldsa44::PUBLIC_KEY_SIZE : mldsa65::PUBLIC_KEY_SIZE};
+    const unsigned max_pq_keys{pq_compact ? MAX_PQ44MULTI_KEYS : MAX_PQMULTI_KEYS};
+    const std::string pq_name{pq_compact ? "pq44" : "pq"};
     if (ctx == ParseScriptContext::TOP && (pq_single || pq_multi)) {
         uint32_t thres{0};
         if (pq_multi) {
             auto threshold = Expr(expr);
             const auto maybe_thres{ToIntegral<uint32_t>(std::string_view{threshold.begin(), threshold.end()})};
             if (!maybe_thres || *maybe_thres < 1 || *maybe_thres > 16) {
-                error = strprintf("pqmulti(): threshold '%s' must be 1 to 16", std::string(threshold.begin(), threshold.end()));
+                error = strprintf("%smulti(): threshold '%s' must be 1 to 16", pq_name, std::string(threshold.begin(), threshold.end()));
                 return {};
             }
             thres = *maybe_thres;
@@ -2726,15 +2748,16 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
                 return {};
             }
             if (first && pq_multi && !Const(",", expr)) {
-                error = "pqmulti(): expected ',' after the threshold";
+                error = pq_name + "multi(): expected ',' after the threshold";
                 return {};
             }
             first = false;
             auto arg = pq_multi ? Expr(expr) : expr;
             if (!pq_multi) expr = expr.subspan(expr.size());
-            // A standalone ML-DSA-65 key: 3904 hex characters (public key), or mldsaseed(<64 hex>) (private).
+            // A standalone ML-DSA key: its public key in hex (3904 characters for ML-DSA-65, 2624 for
+            // ML-DSA-44), or mldsaseed(<64 hex>) (private).
             const std::string arg_str(arg.begin(), arg.end());
-            if (arg_str.size() == 2 * 1952 && IsHex(arg_str)) {
+            if (arg_str.size() == 2 * pq_key_size && IsHex(arg_str)) {
                 raw_pq.push_back(ParseHex(arg_str));
                 continue;
             }
@@ -2751,7 +2774,7 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
                 mldsa65::SecretKey sk; // wiped when it goes out of scope
                 CKey as_key;
                 as_key.Set(seed_bytes.begin(), seed_bytes.end(), /*fCompressedIn=*/true);
-                if (!PQKeyFromSeed(seed, pk, sk) || !as_key.IsValid()) {
+                if (!PQAnyKeyFromSeed(seed, pq_key_size, pk, sk) || !as_key.IsValid()) {
                     error = "mldsaseed(): unusable seed";
                     return {};
                 }
@@ -2763,7 +2786,7 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
             }
             auto pks = ParsePubkey(key_exp_index, arg, ParseScriptContext::P2WPKH, out, error);
             if (pks.empty()) {
-                error = strprintf("%s(): %s", pq_multi ? "pqmulti" : "pq", error);
+                error = strprintf("%s(): %s", pq_multi ? pq_name + "multi" : pq_name, error);
                 return {};
             }
             max_providers_len = std::max(max_providers_len, pks.size());
@@ -2771,14 +2794,14 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         }
         const size_t n_keys{providers.size() + raw_pq.size()};
         if (n_keys == 0 || (!pq_multi && n_keys != 1)) {
-            error = "pq(): needs exactly one key";
+            error = pq_name + "(): needs exactly one key";
             return {};
         }
-        if (pq_multi && (n_keys > MAX_PQMULTI_KEYS || thres > n_keys)) {
+        if (pq_multi && (n_keys > max_pq_keys || thres > n_keys)) {
             // More keys would make a script over the relay limit (5 keys: 9,782 bytes) or even over
             // the consensus script size limit (6+ keys: 11,738+ bytes), so coins sent to it could
             // never be spent, or only with a miner's help.
-            error = strprintf("pqmulti(): threshold %u with %u keys; need 1 <= threshold <= keys <= %u (larger scripts cannot be relayed or spent)", thres, n_keys, MAX_PQMULTI_KEYS);
+            error = strprintf("%smulti(): threshold %u with %u keys; need 1 <= threshold <= keys <= %u (larger scripts cannot be relayed or spent)", pq_name, thres, n_keys, max_pq_keys);
             return {};
         }
         {
@@ -2801,11 +2824,11 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         for (size_t i = 0; i < max_providers_len; ++i) {
             std::vector<std::unique_ptr<PubkeyProvider>> pubs;
             for (auto& pub : providers) pubs.emplace_back(std::move(pub.at(i)));
-            ret.emplace_back(std::make_unique<PQDescriptor>(std::move(pubs), thres, std::map<CKeyID, std::vector<unsigned char>>{}, raw_pq));
+            ret.emplace_back(std::make_unique<PQDescriptor>(std::move(pubs), thres, std::map<CKeyID, std::vector<unsigned char>>{}, raw_pq, pq_compact));
         }
         return ret;
     } else if (pq_single || pq_multi) {
-        error = "Can only have pq()/pqmulti() at top level";
+        error = "Can only have pq()/pqmulti()/pq44()/pq44multi() at top level";
         return {};
     }
     if ((ctx == ParseScriptContext::TOP || ctx == ParseScriptContext::P2SH) && Func("wpkh", expr)) {
@@ -3112,8 +3135,11 @@ std::unique_ptr<DescriptorImpl> InferMultiA(const CScript& script, ParseScriptCo
 
 // NOLINTNEXTLINE(misc-no-recursion)
 /** AURA: infer pq(KEY) / pqmulti(k,KEY,...) from a witness v2 script. */
-std::unique_ptr<DescriptorImpl> InferPQScript(const CScript& script, const SigningProvider& provider)
+std::unique_ptr<DescriptorImpl> InferPQScript(const CScript& script, const SigningProvider& provider, bool compact = false)
 {
+    // (compact: a pq44() witness v3 script. Its keys are listed by their ML-DSA-44 public keys, as
+    // the provider files them under a separate id that can't be traced back to the source key.)
+    const size_t key_size{compact ? mldsa44::PUBLIC_KEY_SIZE : mldsa65::PUBLIC_KEY_SIZE};
     std::vector<std::pair<opcodetype, std::vector<unsigned char>>> ops;
     opcodetype op;
     std::vector<unsigned char> push;
@@ -3125,10 +3151,10 @@ std::unique_ptr<DescriptorImpl> InferPQScript(const CScript& script, const Signi
     std::map<CKeyID, std::vector<unsigned char>> known;
     std::vector<std::vector<unsigned char>> raw;
     size_t i{0}, n_keys{0};
-    while (i + 1 < ops.size() && ops[i].second.size() == 1952 && ops[i + 1].first == (n_keys == 0 ? OP_CHECKSIG : OP_CHECKSIGADD)) {
+    while (i + 1 < ops.size() && ops[i].second.size() == key_size && ops[i + 1].first == (n_keys == 0 ? OP_CHECKSIG : OP_CHECKSIGADD)) {
         CKeyID source;
         CPubKey pubkey;
-        if (provider.GetPQKeySource(ops[i].second, source) && provider.GetPubKey(source, pubkey)) {
+        if (!compact && provider.GetPQKeySource(ops[i].second, source) && provider.GetPubKey(source, pubkey)) {
             auto key_provider{InferPubkey(pubkey, ParseScriptContext::P2WPKH, provider)};
             if (!key_provider) return nullptr;
             providers.push_back(std::move(key_provider));
@@ -3147,7 +3173,7 @@ std::unique_ptr<DescriptorImpl> InferPQScript(const CScript& script, const Signi
     } else if (i != ops.size() || n_keys != 1) {
         return nullptr;
     }
-    auto desc{std::make_unique<PQDescriptor>(std::move(providers), threshold, std::move(known), std::move(raw))};
+    auto desc{std::make_unique<PQDescriptor>(std::move(providers), threshold, std::move(known), std::move(raw), compact)};
     // Only accept it if it reproduces the script (key order is canonical: sorted ML-DSA keys).
     FlatSigningProvider dummy;
     std::vector<CScript> out_scripts;
@@ -3232,6 +3258,13 @@ std::unique_ptr<DescriptorImpl> InferScript(const CScript& script, ParseScriptCo
         CScript subscript;
         if (provider.GetCScript(CScriptID{RIPEMD160(data[1])}, subscript)) {
             if (auto pq = InferPQScript(subscript, provider)) return pq;
+        }
+    }
+    if (txntype == TxoutType::WITNESS_UNKNOWN && ctx == ParseScriptContext::TOP && data[0] == std::vector<unsigned char>{3} && data[1].size() == WITNESS_V3_PQ44_SIZE) {
+        // AURA (proposed) compact witness v3: a pq44()/pq44multi() script.
+        CScript subscript;
+        if (provider.GetCScript(CScriptID{RIPEMD160(data[1])}, subscript)) {
+            if (auto pq = InferPQScript(subscript, provider, /*compact=*/true)) return pq;
         }
     }
     if (txntype == TxoutType::WITNESS_V1_TAPROOT && ctx == ParseScriptContext::TOP) {

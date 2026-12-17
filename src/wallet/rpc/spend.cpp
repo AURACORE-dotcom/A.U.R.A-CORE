@@ -1505,7 +1505,7 @@ RPCMethod sendall()
             // (bad-txns-classical-output), and the balance would show 0 until abandontransaction.
             if (pwallet->m_quantum_safe_only) {
                 for (const CTxOut& out : rawTx.vout) {
-                    if (!IsSpendableQuantumSafeOutput(out.scriptPubKey)) {
+                    if (!IsSpendableQuantumSafeOutput(out.scriptPubKey, pwallet->CompactPQActive())) {
                         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "This network only accepts quantum-safe addresses (witness v2, ML-DSA-65); a sendall recipient is not one");
                     }
                 }

@@ -117,6 +117,28 @@ bool PQKeyFromSeed(const uint256& seed, std::vector<unsigned char>& pq_pubkey, m
     return mldsa65::KeyPairFromSeed(seed, pq_pubkey, pq_secret);
 }
 
+bool PQ44KeyFromSeed(const uint256& seed, std::vector<unsigned char>& pq_pubkey, mldsa65::SecretKey& pq_secret)
+{
+    static const HashWriter HASHER_PQ44_KEYGEN{TaggedHash("AURA/MLDSA44/KeyGen")};
+    uint256 seed44{(HashWriter{HASHER_PQ44_KEYGEN} << seed).GetSHA256()};
+    const bool ok{mldsa44::KeyPairFromSeed(seed44, pq_pubkey, pq_secret)};
+    memory_cleanse(seed44.data(), seed44.size());
+    return ok;
+}
+
+bool PQAnyKeyFromSeed(const uint256& seed, size_t pubkey_size, std::vector<unsigned char>& pq_pubkey, mldsa65::SecretKey& pq_secret)
+{
+    if (pubkey_size == mldsa44::PUBLIC_KEY_SIZE) return PQ44KeyFromSeed(seed, pq_pubkey, pq_secret);
+    return PQKeyFromSeed(seed, pq_pubkey, pq_secret);
+}
+
+CKeyID PQ44KeyID(const CKeyID& source)
+{
+    static const HashWriter HASHER_PQ44_ID{TaggedHash("AURA/MLDSA44/KeyID")};
+    const uint256 h{(HashWriter{HASHER_PQ44_ID} << source).GetSHA256()};
+    return CKeyID{uint160{std::span{h.begin(), 20}}};
+}
+
 CKeyID PQRawKeyID(std::span<const unsigned char> pq_pubkey)
 {
     return CKeyID{Hash160(pq_pubkey)};
@@ -137,7 +159,7 @@ bool FlatSigningProvider::GetPQSeedForPubKey(std::span<const unsigned char> pq_p
         std::copy(key.begin(), key.end(), reinterpret_cast<std::byte*>(candidate.begin()));
         std::vector<unsigned char> pk;
         mldsa65::SecretKey sk; // wiped when it goes out of scope
-        const bool ok{PQKeyFromSeed(candidate, pk, sk) && std::ranges::equal(pk, pq_pubkey)};
+        const bool ok{PQAnyKeyFromSeed(candidate, pq_pubkey.size(), pk, sk) && std::ranges::equal(pk, pq_pubkey)};
         if (ok) {
             seed = candidate;
             memory_cleanse(candidate.data(), candidate.size());

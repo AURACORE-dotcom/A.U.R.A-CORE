@@ -99,6 +99,12 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
         if (Params().GetConsensus().fWitnessV2PQ) {
             add_address_type(OutputType::PQ, tr("Quantum-safe (ML-DSA-65)"), tr("Post-quantum address protected by ML-DSA-65 signatures. Starts with %1.").arg(GUIUtil::QuantumSafeAddressPrefix()));
         }
+        // AURA (proposed): compact addresses, only once the network enforces their rules.
+        if (model->wallet().compactPQEnabled()) {
+            add_address_type(OutputType::PQ44, tr("Quantum-safe compact (ML-DSA-44, lower fees)"),
+                             tr("Post-quantum address with smaller ML-DSA-44 signatures: payments from it cost about a quarter less. "
+                                "NIST security level 2 instead of 3: for everyday amounts; keep savings on the standard quantum-safe type."));
+        }
         if (!GUIUtil::QuantumSafeOnly()) {
             add_address_type(OutputType::LEGACY, tr("Base58 (Legacy)"), tr("Not recommended due to higher fees and less protection against typos."));
             add_address_type(OutputType::P2SH_SEGWIT, tr("Base58 (P2SH-SegWit)"), tr("Generates an address compatible with older wallets."));

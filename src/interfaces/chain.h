@@ -123,6 +123,10 @@ public:
     //! any blocks)
     virtual std::optional<int> getHeight() = 0;
 
+    //! AURA (proposed): whether the next block enforces compact witness v3 (ML-DSA-44) rules, so
+    //! that coins sent to a compact address now are safe.
+    virtual bool isCompactPQActive() = 0;
+
     //! Get block hash. Height must be valid or this function will abort.
     virtual uint256 getBlockHash(int height) = 0;
 

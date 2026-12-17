@@ -710,6 +710,8 @@ public:
      *  quantum-safe outputs: new wallets get only pq() descriptors and classical address
      *  types are refused. (Bare CWallet objects in unit tests keep Bitcoin Core's behaviour.) */
     bool m_quantum_safe_only{false};
+    /** AURA (proposed): whether the next block enforces compact witness v3 rules (false without a chain). */
+    bool CompactPQActive() const { return m_chain && m_chain->isCompactPQActive(); }
     CFeeRate m_fallback_fee{DEFAULT_FALLBACK_FEE};
 
      /** If the cost to spend a change output at this feerate is greater than the value of the

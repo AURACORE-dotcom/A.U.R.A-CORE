@@ -154,6 +154,11 @@ WalletDescriptor GenerateWalletDescriptor(const CExtPubKey& master_key, const Ou
         desc_prefix = "pq(" + xpub + "/9000h";
         break;
     }
+    case OutputType::PQ44: {
+        // AURA (proposed compact witness v3): ML-DSA-44 keys from their own path's private keys.
+        desc_prefix = "pq44(" + xpub + "/9001h";
+        break;
+    }
     case OutputType::UNKNOWN: {
         // We should never have a DescriptorScriptPubKeyMan for an UNKNOWN OutputType,
         // so if we get to this point something is wrong

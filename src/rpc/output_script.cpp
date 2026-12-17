@@ -7,6 +7,10 @@
 
 #include <addresstype.h>
 #include <chainparams.h>
+#include <deploymentstatus.h>
+#include <node/context.h>
+#include <util/any.h>
+#include <validation.h>
 #include <policy/policy.h>
 #include <crypto/hex_base.h>
 #include <key.h>
@@ -36,6 +40,23 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+/** AURA (proposed): a 32-byte witness v3 (compact, ML-DSA-44) program. */
+static bool IsCompactPQScript(const CScript& script)
+{
+    int version;
+    std::vector<unsigned char> program;
+    return script.IsWitnessProgram(version, program) && version == 3 && program.size() == WITNESS_V3_PQ44_SIZE;
+}
+
+/** AURA (proposed): whether the next block enforces compact witness v3 rules (false if this process has no chain). */
+static bool CompactPQActive(const JSONRPCRequest& request)
+{
+    const auto* node{util::AnyPtr<node::NodeContext>(request.context)};
+    if (!node || !node->chainman) return false;
+    LOCK(cs_main);
+    return DeploymentActiveAfter(node->chainman->ActiveChain().Tip(), *node->chainman, Consensus::DEPLOYMENT_COMPACTPQ);
+}
 
 static RPCMethod validateaddress()
 {
@@ -86,8 +107,11 @@ static RPCMethod validateaddress()
 
                 UniValue detail = DescribeAddress(dest);
                 ret.pushKVs(std::move(detail));
-                ret.pushKV("quantum_safe", IsSpendableQuantumSafeOutput(scriptPubKey));
-                if (Params().GetConsensus().fPostQuantumOutputsOnly && !IsSpendableQuantumSafeOutput(scriptPubKey)) {
+                const bool compact_active{CompactPQActive(request)};
+                ret.pushKV("quantum_safe", IsSpendableQuantumSafeOutput(scriptPubKey, compact_active));
+                if (IsCompactPQScript(scriptPubKey) && !compact_active) {
+                    ret.pushKV("error", "Compact (ML-DSA-44) address: the network has not switched these on yet, so payments to it are refused");
+                } else if (Params().GetConsensus().fPostQuantumOutputsOnly && !IsSpendableQuantumSafeOutput(scriptPubKey, compact_active)) {
                     ret.pushKV("error", "This network only accepts quantum-safe addresses; payments to this address are refused");
                 }
             } else {
@@ -264,8 +288,11 @@ static UniValue DeriveAddresses(const Descriptor* desc, int64_t range_begin, int
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Descriptor does not have a corresponding address");
             }
 
-            if (Params().GetConsensus().fPostQuantumOutputsOnly && !IsSpendableQuantumSafeOutput(script)) {
-                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "This network only accepts quantum-safe addresses: only pq(...) and pqmulti(...) descriptors give addresses that can be paid");
+            // Compact pq44() addresses are listed once the deployment is scheduled; wallets and relay
+            // still refuse to pay them until the network enforces their rules.
+            const bool compact_listed{IsCompactPQScript(script) && DeploymentEnabled(Params().GetConsensus(), Consensus::DEPLOYMENT_COMPACTPQ)};
+            if (Params().GetConsensus().fPostQuantumOutputsOnly && !IsSpendableQuantumSafeOutput(script) && !compact_listed) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "This network only accepts quantum-safe addresses: only pq(...), pqmulti(...) (and, once scheduled, pq44(...), pq44multi(...)) descriptors give addresses that can be paid");
             }
             addresses.push_back(EncodeDestination(dest));
         }

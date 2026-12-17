@@ -271,6 +271,9 @@ public:
     // Return whether the wallet contains a Taproot scriptPubKeyMan
     virtual bool taprootEnabled() = 0;
 
+    //! AURA (proposed): whether the wallet can hand out compact (ML-DSA-44) addresses now.
+    virtual bool compactPQEnabled() = 0;
+
     // Return whether wallet uses an external signer.
     virtual bool hasExternalSigner() = 0;
 

@@ -153,10 +153,15 @@ ImportResult ImportDescriptor(CWallet& wallet, const ImportDescriptorRequest& re
         // address could never receive coins, so it is refused rather than shown as a usable address.
         if (wallet.m_quantum_safe_only) {
             for (const CScript& script : scripts) {
-                if (!IsSpendableQuantumSafeOutput(script)) {
+                // Compact pq44() descriptors are kept even before the network switches them on:
+                // the wallet won't hand out their addresses until it does.
+                int version;
+                std::vector<unsigned char> program;
+                const bool compact{script.IsWitnessProgram(version, program) && version == 3 && program.size() == WITNESS_V3_PQ44_SIZE};
+                if (!IsSpendableQuantumSafeOutput(script) && !compact) {
                     return ImportResult(
                         WalletErrorCode::InvalidDescriptor,
-                        "This network only accepts quantum-safe addresses: only pq(...) and pqmulti(...) descriptors can be imported",
+                        "This network only accepts quantum-safe addresses: only pq(...), pqmulti(...), pq44(...) and pq44multi(...) descriptors can be imported",
                         warnings
                     );
                 }
