@@ -449,12 +449,14 @@ BOOST_FIXTURE_TEST_CASE(blockscriptflags, RegTestingSetup)
     // flag for any chain, or ensure the deployment is enabled by
     // default for RegTest.
     // (AURA: witness v2 is off on plain regtest, to keep Bitcoin's tests of
-    // unknown witness versions, and on with -test=pq.)
-    const script_verify_flags regtest_flags{CONSENSUS_SCRIPT_VERIFY_FLAGS & ~SCRIPT_VERIFY_WITNESS_V2_PQ};
+    // unknown witness versions, and on with -test=pq. The proposed witness v3 "compactpq"
+    // soft fork is off unless -testactivationheight=compactpq@N.)
+    const script_verify_flags regtest_flags{CONSENSUS_SCRIPT_VERIFY_FLAGS & ~(SCRIPT_VERIFY_WITNESS_V2_PQ | SCRIPT_VERIFY_WITNESS_V3_PQ44)};
     auto regtest{CreateChainParams(*m_node.args, ChainType::REGTEST)};
     BOOST_CHECK_EQUAL(ChainstateManager::GetAllConsensusScriptFlags(regtest->GetConsensus()).as_int(), regtest_flags.as_int());
     ArgsManager pq_args;
     pq_args.ForceSetArg("-test", "pq");
+    pq_args.ForceSetArg("-testactivationheight", "compactpq@0");
     auto regtest_pq{CreateChainParams(pq_args, ChainType::REGTEST)};
     BOOST_CHECK_EQUAL(ChainstateManager::GetAllConsensusScriptFlags(regtest_pq->GetConsensus()).as_int(), CONSENSUS_SCRIPT_VERIFY_FLAGS.as_int());
 

@@ -50,4 +50,30 @@ bool Sign(std::vector<unsigned char>& signature, std::span<const unsigned char> 
 
 } // namespace mldsa65
 
+/**
+ * ML-DSA-44 (FIPS 204, NIST security category 2), same API as mldsa65. Backed by a second build
+ * of mldsa-native (parameter set 44, its own symbol prefix). Used by the proposed "compact"
+ * witness v3 outputs, which are opt-in and do not change how witness v2 (ML-DSA-65) coins work.
+ */
+namespace mldsa44 {
+
+inline constexpr size_t PUBLIC_KEY_SIZE{1312};
+inline constexpr size_t SECRET_KEY_SIZE{2560};
+inline constexpr size_t SIGNATURE_SIZE{2420};
+inline constexpr size_t SEED_SIZE{32};
+inline constexpr size_t RANDOMNESS_SIZE{32};
+inline constexpr size_t MAX_CONTEXT_SIZE{255};
+
+using SecretKey = mldsa65::SecretKey;
+
+bool Verify(std::span<const unsigned char> signature, std::span<const unsigned char> message,
+            std::span<const unsigned char> context, std::span<const unsigned char> public_key);
+bool KeyPairFromSeed(std::span<const unsigned char> seed, std::vector<unsigned char>& public_key,
+                     SecretKey& secret_key);
+bool Sign(std::vector<unsigned char>& signature, std::span<const unsigned char> message,
+          std::span<const unsigned char> context, std::span<const unsigned char> secret_key,
+          std::span<const unsigned char> rnd);
+
+} // namespace mldsa44
+
 #endif // BITCOIN_CRYPTO_MLDSA_H

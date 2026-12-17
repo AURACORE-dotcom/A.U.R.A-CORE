@@ -811,8 +811,11 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     // (witness v3+ or a v2 program that isn't 32 bytes). Consensus allows them, but anyone could
     // take those coins, so creating one is almost always a mistake. Policy only.
     if (m_pool.m_opts.require_standard && m_active_chainstate.m_chainman.GetConsensus().fPostQuantumOutputsOnly) {
+        // Witness v3 (ML-DSA-44) outputs only once the proposed "compactpq" rules apply to the next block:
+        // before that, coins sent to one could be taken by anyone.
+        const bool compact_pq_next{DeploymentActiveAfter(m_active_chainstate.m_chain.Tip(), m_active_chainstate.m_chainman, Consensus::DEPLOYMENT_COMPACTPQ)};
         for (const CTxOut& out : tx.vout) {
-            if (!IsSpendableQuantumSafeOutput(out.scriptPubKey)) {
+            if (!IsSpendableQuantumSafeOutput(out.scriptPubKey, compact_pq_next)) {
                 return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "unspendable-witness-output");
             }
         }
@@ -904,7 +907,8 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     }
 
     if (m_pool.m_opts.require_standard) {
-        state = ValidateInputsStandardness(tx, m_view, m_active_chainstate.m_chainman.GetConsensus().fWitnessV2PQ);
+        state = ValidateInputsStandardness(tx, m_view, m_active_chainstate.m_chainman.GetConsensus().fWitnessV2PQ,
+                                           DeploymentActiveAfter(m_active_chainstate.m_chain.Tip(), m_active_chainstate.m_chainman, Consensus::DEPLOYMENT_COMPACTPQ));
         if (state.IsInvalid()) {
             return false;
         }
@@ -1149,6 +1153,10 @@ bool MemPoolAccept::PolicyScriptChecks(Workspace& ws)
     script_verify_flags scriptVerifyFlags = (m_pool.m_opts.require_standard ? STANDARD_SCRIPT_VERIFY_FLAGS : m_active_chainstate.m_chainman.m_all_consensus_script_flags);
     // AURA: enforce witness v2 post-quantum rules in the mempool on chains where they are consensus.
     if (m_active_chainstate.m_chainman.GetConsensus().fWitnessV2PQ) scriptVerifyFlags |= SCRIPT_VERIFY_WITNESS_V2_PQ;
+    // AURA (proposed): enforce witness v3 (ML-DSA-44) rules once they apply to the next block.
+    if (DeploymentActiveAfter(m_active_chainstate.m_chain.Tip(), m_active_chainstate.m_chainman, Consensus::DEPLOYMENT_COMPACTPQ)) {
+        scriptVerifyFlags |= SCRIPT_VERIFY_WITNESS_V3_PQ44;
+    }
 
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
@@ -2288,10 +2296,10 @@ namespace {
  * (Consensus::Params::fWitnessV2PQ); the mempool adds it to its policy flags on those
  * chains (see MemPoolAccept::PolicyScriptChecks), so on other chains (regtest) witness
  * v2 outputs keep Bitcoin's "upgradable witness program" behaviour. */
-static_assert((CONSENSUS_SCRIPT_VERIFY_FLAGS & STANDARD_SCRIPT_VERIFY_FLAGS) == (CONSENSUS_SCRIPT_VERIFY_FLAGS & ~script_verify_flags{SCRIPT_VERIFY_WITNESS_V2_PQ}), "standard flags must be a superset of consensus flags");
+static_assert((CONSENSUS_SCRIPT_VERIFY_FLAGS & STANDARD_SCRIPT_VERIFY_FLAGS) == (CONSENSUS_SCRIPT_VERIFY_FLAGS & ~(SCRIPT_VERIFY_WITNESS_V2_PQ | SCRIPT_VERIFY_WITNESS_V3_PQ44)), "standard flags must be a superset of consensus flags");
 
 /* Check that there's no inconsistency with the policy/policy.h value */
-static_assert(CONSENSUS_SCRIPT_VERIFY_FLAGS == (MANDATORY_SCRIPT_VERIFY_FLAGS | SCRIPT_VERIFY_WITNESS_V2_PQ));
+static_assert(CONSENSUS_SCRIPT_VERIFY_FLAGS == (MANDATORY_SCRIPT_VERIFY_FLAGS | SCRIPT_VERIFY_WITNESS_V2_PQ | SCRIPT_VERIFY_WITNESS_V3_PQ44));
 
 /** Helper class for building up script_verify_flags values for consensus
  *  checks (particularly GetBlockScriptFlags() and
@@ -2355,6 +2363,7 @@ script_verify_flags ChainstateManager::GetAllConsensusScriptFlags(const Consensu
     flags |= add_pending_flag<SCRIPT_VERIFY_CHECKSEQUENCEVERIFY>(params, Consensus::DEPLOYMENT_CSV);
     flags |= add_pending_flag<SCRIPT_VERIFY_NULLDUMMY>(params, Consensus::DEPLOYMENT_SEGWIT);
     if (params.fWitnessV2PQ) flags |= SCRIPT_VERIFY_WITNESS_V2_PQ;
+    flags |= add_pending_flag<SCRIPT_VERIFY_WITNESS_V3_PQ44>(params, Consensus::DEPLOYMENT_COMPACTPQ);
 
     return flags;
 }
@@ -2402,6 +2411,11 @@ script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     // AURA: witness v2 post-quantum spends, active from genesis on chains that enable them
     if (consensusparams.fWitnessV2PQ) {
         flags |= SCRIPT_VERIFY_WITNESS_V2_PQ;
+    }
+
+    // AURA (proposed soft fork "compactpq"): witness v3 ML-DSA-44 spends from its activation height
+    if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_COMPACTPQ)) {
+        flags |= SCRIPT_VERIFY_WITNESS_V3_PQ44;
     }
 
     // Note: flags returned from this function must also be included in

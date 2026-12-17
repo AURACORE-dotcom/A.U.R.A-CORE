@@ -1450,6 +1450,7 @@ inline constexpr script_verify_flags CONSENSUS_SCRIPT_VERIFY_FLAGS{
     | SCRIPT_VERIFY_CHECKSEQUENCEVERIFY
     | SCRIPT_VERIFY_NULLDUMMY
     | SCRIPT_VERIFY_WITNESS_V2_PQ
+    | SCRIPT_VERIFY_WITNESS_V3_PQ44
 };
 
 // Returns the script flags which should be checked for a given block

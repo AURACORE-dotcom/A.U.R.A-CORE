@@ -97,13 +97,15 @@ bool IsStandard(const CScript& scriptPubKey, TxoutType& whichType)
     return true;
 }
 
-bool IsSpendableQuantumSafeOutput(const CScript& script_pubkey)
+bool IsSpendableQuantumSafeOutput(const CScript& script_pubkey, bool compact_pq_active)
 {
     if (!script_pubkey.empty() && script_pubkey[0] == OP_RETURN) return true;
     int version;
     std::vector<unsigned char> program;
     if (!script_pubkey.IsWitnessProgram(version, program)) return false;
-    return (version == 2 && program.size() == WITNESS_V2_PQ_SIZE) || CScript::IsPayToAnchor(version, program);
+    return (version == 2 && program.size() == WITNESS_V2_PQ_SIZE) ||
+           (compact_pq_active && version == 3 && program.size() == WITNESS_V3_PQ44_SIZE) ||
+           CScript::IsPayToAnchor(version, program);
 }
 
 bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_datacarrier_bytes, bool permit_bare_multisig, const CFeeRate& dust_relay_fee, std::string& reason)
@@ -220,7 +222,7 @@ static bool CheckSigopsBIP54(const CTransaction& tx, const CCoinsViewCache& inpu
  *
  * We also check the total number of non-witness sigops across the whole transaction, as per BIP54.
  */
-TxValidationState ValidateInputsStandardness(const CTransaction& tx, const CCoinsViewCache& mapInputs, bool allow_witness_v2_pq)
+TxValidationState ValidateInputsStandardness(const CTransaction& tx, const CCoinsViewCache& mapInputs, bool allow_witness_v2_pq, bool allow_witness_v3_pq44)
 {
     TxValidationState state;
     if (tx.IsCoinBase()) {
@@ -244,6 +246,10 @@ TxValidationState ValidateInputsStandardness(const CTransaction& tx, const CCoin
                    vSolutions[0][0] == 2 && vSolutions[1].size() == WITNESS_V2_PQ_SIZE) {
             // AURA witness v2 (ML-DSA-65): defined on chains that enable it; the
             // witness itself is checked in IsWitnessStandard and the interpreter.
+            continue;
+        } else if (whichType == TxoutType::WITNESS_UNKNOWN && allow_witness_v3_pq44 &&
+                   vSolutions[0][0] == 3 && vSolutions[1].size() == WITNESS_V3_PQ44_SIZE) {
+            // AURA witness v3 (ML-DSA-44, proposed "compactpq" soft fork), once active.
             continue;
         } else if (whichType == TxoutType::WITNESS_UNKNOWN) {
             // WITNESS_UNKNOWN failures are typically also caught with a policy
@@ -332,8 +338,9 @@ bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
             }
         }
 
-        // AURA: policy limits for witness v2 (ML-DSA-65) spends: the script, then its arguments
-        if (witnessversion == 2 && witnessprogram.size() == WITNESS_V2_PQ_SIZE && !p2sh) {
+        // AURA: policy limits for witness v2 (ML-DSA-65) and v3 (ML-DSA-44) spends: the script, then its arguments
+        if (((witnessversion == 2 && witnessprogram.size() == WITNESS_V2_PQ_SIZE) ||
+             (witnessversion == 3 && witnessprogram.size() == WITNESS_V3_PQ44_SIZE)) && !p2sh) {
             const auto& stack = tx.vin[i].scriptWitness;
             if (stack.back().size() > MAX_STANDARD_PQ_SCRIPT_SIZE) return false;
             if (stack.size() - 1 > MAX_STANDARD_PQ_STACK_ITEMS) return false;

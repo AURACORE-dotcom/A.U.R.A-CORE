@@ -47,6 +47,22 @@ set_target_properties(mldsa_native PROPERTIES
   POSITION_INDEPENDENT_CODE ON
   EXPORT_COMPILE_COMMANDS OFF
 )
+# AURA (proposed "compact" witness v3): a second build of the same mldsa-native source for
+# ML-DSA-44, with its own symbol prefix so it can't clash with the ML-DSA-65 build above.
+add_library(mldsa_native44 STATIC EXCLUDE_FROM_ALL mldsa-native/mldsa/mldsa_native.c)
+target_compile_definitions(mldsa_native44
+  PRIVATE
+    MLD_CONFIG_PARAMETER_SET=44
+    MLD_CONFIG_NAMESPACE_PREFIX=AURA_MLDSA44
+    MLD_CONFIG_NO_RANDOMIZED_API
+)
+target_include_directories(mldsa_native44 PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/mldsa-native/mldsa>)
+set_target_properties(mldsa_native44 PROPERTIES
+  C_STANDARD 99
+  C_STANDARD_REQUIRED ON
+  POSITION_INDEPENDENT_CODE ON
+  EXPORT_COMPILE_COMMANDS OFF
+)
 # mlkem-native v2.1.0 (pq-code-package, vendored in src/mlkem-native): ML-KEM-768
 # (FIPS 203), the post-quantum half of AURA's encrypted node-to-node connections
 # (hybrid with BIP324's X25519-style secp256k1 ECDH). Portable C build,

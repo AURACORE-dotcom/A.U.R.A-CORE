@@ -208,6 +208,9 @@ void CChainParams::ApplyDeploymentOptions(const DeploymentOptions& opts)
         case Consensus::BuriedDeployment::DEPLOYMENT_CSV:
             consensus.CSVHeight = int{height};
             break;
+        case Consensus::BuriedDeployment::DEPLOYMENT_COMPACTPQ:
+            consensus.CompactPQHeight = int{height};
+            break;
         }
     }
 

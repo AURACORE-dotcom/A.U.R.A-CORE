@@ -84,6 +84,7 @@ add_library(bitcoinkernel
   $<TARGET_OBJECTS:crc32c>
   $<TARGET_OBJECTS:randomx>
   $<TARGET_OBJECTS:mldsa_native>
+  $<TARGET_OBJECTS:mldsa_native44>
   $<TARGET_OBJECTS:mlkem_native>
 )
 

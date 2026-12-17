@@ -11,6 +11,7 @@ add_library(bitcoin_crypto STATIC EXCLUDE_FROM_ALL
   hmac_sha256.cpp
   hmac_sha512.cpp
   mldsa.cpp
+  mldsa44.cpp
   mlkem.cpp
   muhash.cpp
   poly1305.cpp
@@ -30,6 +31,7 @@ target_link_libraries(bitcoin_crypto
     core_interface
   PUBLIC
     mldsa_native
+    mldsa_native44
     mlkem_native
 )
 

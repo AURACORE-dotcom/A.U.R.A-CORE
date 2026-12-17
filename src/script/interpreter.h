@@ -151,6 +151,10 @@ enum class script_verify_flag_name : uint8_t {
     // signature opcodes take ML-DSA-65 keys and signatures)
     SCRIPT_VERIFY_WITNESS_V2_PQ,
 
+    // AURA (proposed soft fork "compactpq"): witness v3 spends, the same rules as witness v2
+    // but with smaller ML-DSA-44 keys and signatures. Opt-in; witness v2 is unchanged.
+    SCRIPT_VERIFY_WITNESS_V3_PQ44,
+
     // Constants to point to the highest flag in use. Add new flags above this line.
     //
     SCRIPT_VERIFY_END_MARKER
@@ -210,7 +214,14 @@ enum class SigVersion
     TAPROOT = 2,     //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, key path spending; see BIP 341
     TAPSCRIPT = 3,   //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, script path spending, leaf version 0xc0; see BIP 342
     WITNESS_V2_PQ = 4, //!< AURA: witness v2 with 32-byte program (SHA256 of the script), not P2SH-wrapped; ML-DSA-65 signatures
+    WITNESS_V3_PQ44 = 5, //!< AURA (proposed): witness v3 with 32-byte program, same rules as v2 but ML-DSA-44 signatures
 };
+
+/** AURA: witness v2 (ML-DSA-65) or v3 (ML-DSA-44) script execution. */
+constexpr bool IsPQSigVersion(SigVersion sigversion)
+{
+    return sigversion == SigVersion::WITNESS_V2_PQ || sigversion == SigVersion::WITNESS_V3_PQ44;
+}
 
 struct ScriptExecutionData
 {
@@ -245,11 +256,15 @@ inline constexpr size_t WITNESS_V0_SCRIPTHASH_SIZE = 32;
 inline constexpr size_t WITNESS_V0_KEYHASH_SIZE = 20;
 inline constexpr size_t WITNESS_V1_TAPROOT_SIZE = 32;
 inline constexpr size_t WITNESS_V2_PQ_SIZE = 32; //!< AURA: SHA256 of the witness v2 script
+inline constexpr size_t WITNESS_V3_PQ44_SIZE = 32; //!< AURA (proposed): SHA256 of the witness v3 script
 
 /** AURA: largest stack element in witness v2 scripts (ML-DSA-65 keys are 1952 bytes, signatures 3309 or 3310). */
 inline constexpr unsigned int MAX_PQ_SCRIPT_ELEMENT_SIZE = 4096;
 /** AURA: ML-DSA-65 context string for witness v2 signatures (FIPS 204 domain separation). */
 inline constexpr std::string_view PQ_SIGNATURE_CONTEXT{"AURA witness v2"};
+/** AURA (proposed): ML-DSA-44 context string for witness v3 signatures. A different context (and
+ * sighash key_version 0x03) keeps v2 and v3 signatures apart even for the same message. */
+inline constexpr std::string_view PQ44_SIGNATURE_CONTEXT{"AURA witness v3"};
 
 inline constexpr uint8_t TAPROOT_LEAF_MASK = 0xfe;
 inline constexpr uint8_t TAPROOT_LEAF_TAPSCRIPT = 0xc0;

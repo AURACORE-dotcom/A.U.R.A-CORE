@@ -94,6 +94,7 @@ public:
         case SigVersion::TAPROOT:
         case SigVersion::TAPSCRIPT:
         case SigVersion::WITNESS_V2_PQ: // the wallet doesn't sign witness v2 yet
+        case SigVersion::WITNESS_V3_PQ44: // nor witness v3 (proposed)
             AssertUnreachable();
         }
     }

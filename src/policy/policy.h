@@ -155,11 +155,12 @@ bool IsStandard(const CScript& scriptPubKey, TxoutType& whichType);
 /**
  * AURA: whether an output is one this software can spend later on a chain that only accepts
  * quantum-safe outputs: an OP_RETURN data output, a pay-to-anchor output, or a 32-byte witness v2
- * (ML-DSA-65) program. Consensus (IsQuantumSafeOutput) also admits other witness versions and other
+ * (ML-DSA-65) program, or (with compact_pq_active, once the proposed "compactpq" soft fork is active)
+ * a 32-byte witness v3 (ML-DSA-44) program. Consensus (IsQuantumSafeOutput) also admits other witness versions and other
  * v2 program lengths, which have no spending rules yet and so are anyone-can-spend; wallets, miners
  * and relay policy refuse to create them so that nobody loses coins to one by mistake.
  */
-bool IsSpendableQuantumSafeOutput(const CScript& script_pubkey);
+bool IsSpendableQuantumSafeOutput(const CScript& script_pubkey, bool compact_pq_active = false);
 
 /** Get the vout index numbers of all dust outputs */
 std::vector<uint32_t> GetDust(const CTransaction& tx, CFeeRate dust_relay_rate);
@@ -181,8 +182,9 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
  * @returns valid TxValidationState if all inputs (scriptSigs) use only standard transaction forms else returns
  * invalid TxValidationState which states why the first invalid input is not standard
  * @param[in] allow_witness_v2_pq Accept spends of AURA witness v2 (post-quantum) outputs (chains with fWitnessV2PQ)
+ * @param[in] allow_witness_v3_pq44 Accept spends of AURA witness v3 (ML-DSA-44) outputs (once "compactpq" is active)
  */
-TxValidationState ValidateInputsStandardness(const CTransaction& tx, const CCoinsViewCache& mapInputs, bool allow_witness_v2_pq = false);
+TxValidationState ValidateInputsStandardness(const CTransaction& tx, const CCoinsViewCache& mapInputs, bool allow_witness_v2_pq = false, bool allow_witness_v3_pq44 = false);
 /**
 * Check if the transaction is over standard P2WSH resources limit:
 * 3600bytes witnessScript size, 80bytes per witness stack element, 100 witness stack elements

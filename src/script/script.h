@@ -75,6 +75,8 @@ inline constexpr int64_t VALIDATION_WEIGHT_OFFSET{50};
 // signature means every check is paid for by a signature's worth of witness bytes; honest
 // scripts, where each check has its own signature, are never limited by it.
 inline constexpr int64_t VALIDATION_WEIGHT_PER_PQ_SIGOP_PASSED{3309};
+// AURA witness v3 (proposed, ML-DSA-44): the same rule, charged at an ML-DSA-44 signature's size.
+inline constexpr int64_t VALIDATION_WEIGHT_PER_PQ44_SIGOP_PASSED{2420};
 
 template <typename T>
 std::vector<unsigned char> ToByteVector(const T& in)
