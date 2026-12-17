@@ -33,13 +33,14 @@ enum BuriedDeployment : int16_t {
     // SCRIPT_VERIFY_WITNESS is enforced from genesis, but the check for downloading
     // missing witness data is not. BIP 147 also relies on hardcoded activation height.
     DEPLOYMENT_SEGWIT,
-    // AURA (proposed soft fork): witness v3, quantum-safe spends with smaller ML-DSA-44 signatures.
-    DEPLOYMENT_COMPACTPQ,
 };
-constexpr bool ValidDeployment(BuriedDeployment dep) { return dep <= DEPLOYMENT_COMPACTPQ; }
+constexpr bool ValidDeployment(BuriedDeployment dep) { return dep <= DEPLOYMENT_SEGWIT; }
 
 enum DeploymentPos : uint16_t {
     DEPLOYMENT_TESTDUMMY,
+    // AURA (proposed soft fork): witness v3, quantum-safe spends with smaller ML-DSA-44 signatures.
+    // Activates only when miners signal (BIP 9); not scheduled on any public network yet.
+    DEPLOYMENT_COMPACTPQ,
     // NOTE: Also add new deployments to VersionBitsDeploymentInfo in deploymentinfo.cpp
     // Removing an entry may require bumping MinBIP9WarningHeight.
     MAX_VERSION_BITS_DEPLOYMENTS
@@ -123,10 +124,6 @@ struct Params {
      * Note that segwit v0 script rules are enforced on all blocks except the
      * BIP 16 exception blocks. */
     int SegwitHeight;
-    /** AURA (proposed): block height at which witness v3 (ML-DSA-44 "compact" quantum-safe
-     * outputs) becomes active. Not scheduled on any public network yet (max int = never);
-     * regtest can set it with -testactivationheight=compactpq@height. */
-    int CompactPQHeight{std::numeric_limits<int>::max()};
     /** Don't warn about unknown BIP 9 activations below this height.
      * This prevents us from warning about the CSV, segwit and taproot activations. */
     int MinBIP9WarningHeight;
@@ -198,8 +195,6 @@ struct Params {
             return CSVHeight;
         case DEPLOYMENT_SEGWIT:
             return SegwitHeight;
-        case DEPLOYMENT_COMPACTPQ:
-            return CompactPQHeight;
         } // no default case, so the compiler can warn about missing cases
         return std::numeric_limits<int>::max();
     }

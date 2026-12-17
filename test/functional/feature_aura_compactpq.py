@@ -4,8 +4,11 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """PROPOSED soft fork "compactpq": witness v3 outputs with smaller ML-DSA-44 signatures.
 
-Prototype test. node0 enforces the new rules from height ACTIVATION; node1 runs
-today's rules (as a node that hasn't upgraded would). Shows that:
+Prototype test. node0 knows the deployment and its miners signal for it (BIP 9,
+regtest: 144-block periods, 108 signalling blocks needed); node1 runs today's rules
+(as a node that hasn't upgraded would); node2 knows the deployment but its miner
+doesn't signal. Shows that:
+- the rules only switch on after miners signal (started -> locked_in -> active);
 - before activation, nobody can create a v3 output through relay (it would be anyone-can-spend);
 - after activation, v3 outputs are created and spent with ML-DSA-44 (signed by OpenSSL);
 - witness v2 (ML-DSA-65) coins keep working unchanged;
@@ -31,17 +34,30 @@ from test_framework.script import CScript, OP_CHECKSIG, OP_TRUE
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import assert_equal
 
-ACTIVATION = 120
+PERIOD = 144
+VBPARAMS = "-vbparams=compactpq:0:9999999999"
+NO_SIGNAL = "-blockversion=536870912"  # 0x20000000: version bits, none set
 
 
 class AuraCompactPQTest(BitcoinTestFramework):
     def set_test_params(self):
-        self.num_nodes = 2
+        self.num_nodes = 3
         self.setup_clean_chain = True
         self.extra_args = [
-            ["-test=pqonly", f"-testactivationheight=compactpq@{ACTIVATION}", "-acceptnonstdtxn=0"],
+            ["-test=pqonly", VBPARAMS, "-acceptnonstdtxn=0"],
             ["-test=pqonly", "-acceptnonstdtxn=0"],
+            ["-test=pqonly", VBPARAMS, NO_SIGNAL, "-acceptnonstdtxn=0"],
         ]
+
+    def setup_network(self):
+        self.setup_nodes()
+        self.connect_nodes(0, 1)
+
+    def sync_all(self, nodes=None):
+        super().sync_all(nodes or self.nodes[:2])
+
+    def status(self, node):
+        return node.getdeploymentinfo()["deployments"]["compactpq"]["bip9"]["status"]
 
     def make_tx(self, prev_txid, prev_out, outputs, witness_fn, script):
         tx = CTransaction()
@@ -53,10 +69,16 @@ class AuraCompactPQTest(BitcoinTestFramework):
         return tx
 
     def run_test(self):
-        node, old = self.nodes
+        node, old = self.nodes[:2]
         anyone = CScript([OP_TRUE])
         anyone_spk = pq_output_script(anyone)
         mine_to = f"raw({anyone_spk.hex()})"
+        self.log.info("Miners who don't signal never switch the rules on")
+        lazy = self.nodes[2]
+        self.generatetodescriptor(lazy, 3 * PERIOD, mine_to, sync_fun=self.no_op)
+        assert_equal(self.status(lazy), "started")
+        assert not lazy.getdeploymentinfo()["deployments"]["compactpq"]["active"]
+
         hashes = self.generatetodescriptor(node, COINBASE_MATURITY + 5, mine_to)
 
         def coinbase(i):
@@ -72,15 +94,27 @@ class AuraCompactPQTest(BitcoinTestFramework):
         alice_script = CScript([alice.pubkey, OP_CHECKSIG])
         alice_spk = pq44_output_script(alice_script)
 
-        self.log.info("Before activation: deployment is listed as not active, and v3 outputs are refused by relay")
+        self.log.info("Before activation: not active, and v3 outputs are refused by relay")
         info = node.getdeploymentinfo()["deployments"]["compactpq"]
-        assert_equal(info, {"type": "buried", "active": False, "height": ACTIVATION})
-        assert "compactpq" not in old.getdeploymentinfo()["deployments"]
+        assert_equal(info["type"], "bip9")
+        assert not info["active"]
+        assert "compactpq" not in old.getdeploymentinfo()["deployments"]  # not scheduled for the old node
         early = from_anyone(0, alice_spk)
         assert_equal(node.testmempoolaccept([early.serialize().hex()])[0]["reject-reason"], "unspendable-witness-output")
 
-        self.log.info("Mine up to activation")
-        self.generatetodescriptor(node, ACTIVATION - 1 - node.getblockcount(), mine_to)
+        self.log.info("Signalling miners: started -> locked_in -> active")
+        self.generatetodescriptor(node, 2 * PERIOD - 1 - node.getblockcount(), mine_to)
+        assert_equal(self.status(node), "started")
+        assert_equal(node.getblock(node.getbestblockhash())["version"] & (1 << 3), 1 << 3)
+        self.generatetodescriptor(node, PERIOD - 1, mine_to)
+        assert_equal(self.status(node), "locked_in")
+        assert_equal(node.testmempoolaccept([early.serialize().hex()])[0]["reject-reason"], "unspendable-witness-output")
+        self.generatetodescriptor(node, 1, mine_to)
+        # The next block enforces the rules, so relay now accepts v3 outputs.
+        assert_equal(node.getdeploymentinfo()["deployments"]["compactpq"]["bip9"]["status_next"], "active")
+        assert node.testmempoolaccept([early.serialize().hex()])[0]["allowed"]
+        self.generatetodescriptor(node, 1, mine_to)
+        assert_equal(self.status(node), "active")
         assert node.getdeploymentinfo()["deployments"]["compactpq"]["active"]
 
         self.log.info("After activation: pay a witness v3 (ML-DSA-44) output")
@@ -124,14 +158,14 @@ class AuraCompactPQTest(BitcoinTestFramework):
         assert v3_vsize < v2_vsize * 0.75
 
         self.log.info("The old node followed every block (the change is a soft fork)")
-        self.sync_blocks()
+        self.sync_blocks(self.nodes[:2])
         assert_equal(old.getbestblockhash(), node.getbestblockhash())
 
         self.log.info("Risk: a block that steals a v3 coin is refused by upgraded nodes but accepted by old ones")
         fund3 = from_anyone(3, alice_spk)
         node.sendrawtransaction(fund3.serialize().hex())
         self.generatetodescriptor(node, 1, mine_to)
-        self.sync_blocks()
+        self.sync_blocks(self.nodes[:2])
         steal = self.make_tx(fund3.txid_int, fund3.vout[0], [CTxOut(fund3.vout[0].nValue - 30000, dest)], alice_wit(thief), alice_script)
         tip = node.getbestblockhash()
         height = node.getblockcount() + 1

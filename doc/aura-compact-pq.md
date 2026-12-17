@@ -28,10 +28,12 @@ context string and key_version keep the two signature types apart. Witness v2 ru
 
 ## Deployment (prototype)
 
-Buried deployment `compactpq` (`Consensus::Params::CompactPQHeight`, default never). Regtest:
-`-testactivationheight=compactpq@<height>`. Before activation, relay policy refuses to create
-v3 outputs (they would be anyone-can-spend to today's rules) and refuses to spend them. A real
-deployment should use version-bits signalling instead of a fixed height.
+BIP 9 deployment `compactpq`, version bit 3: the rules switch on only after enough blocks in
+one period signal for them (mainnet 1,815 of 2,016 blocks, 90%; testnet and signet as their
+test deployment; regtest 108 of 144). Not scheduled on any network (`NEVER_ACTIVE`); regtest
+can enable it with `-vbparams=compactpq:<start>:<timeout>`. Before activation, relay policy
+refuses to create v3 outputs (they would be anyone-can-spend to today's rules) and refuses to
+spend them; it accepts them from the block before activation, since that block enforces them.
 
 Not done yet: wallet support (descriptor, signing, GUI), PSBT, fuzz targets.
 
@@ -40,6 +42,6 @@ Not done yet: wallet support (descriptor, signing, GUI), PSBT, fuzz targets.
 - `src/test/pq44_tests.cpp`: ML-DSA-44 cross-check against OpenSSL vectors, v3 spends, domain
   separation from v2, key types per version, soft-fork behaviour, multisig, validation weight,
   policy, measured sizes.
-- `test/functional/feature_aura_compactpq.py`: activation on regtest, relay before/after,
+- `test/functional/feature_aura_compactpq.py`: miner signalling (and no activation without it), relay before/after,
   OpenSSL-signed v3 spends, v2 unchanged, an old node following the chain, and the chain split
   that happens if miners don't upgrade.

@@ -208,9 +208,6 @@ void CChainParams::ApplyDeploymentOptions(const DeploymentOptions& opts)
         case Consensus::BuriedDeployment::DEPLOYMENT_CSV:
             consensus.CSVHeight = int{height};
             break;
-        case Consensus::BuriedDeployment::DEPLOYMENT_COMPACTPQ:
-            consensus.CompactPQHeight = int{height};
-            break;
         }
     }
 
@@ -274,6 +271,13 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1815; // 90%
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+        // AURA (proposed, not scheduled): compact witness v3 (ML-DSA-44) outputs, by miner signalling.
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].threshold = 1815;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].period = 2016;
 
         ApplyDeploymentOptions(opts.dep_opts);
 
@@ -359,6 +363,13 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1512; // 75%
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+        // AURA (proposed, not scheduled): compact witness v3 (ML-DSA-44) outputs, by miner signalling.
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].threshold = 1512;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].period = 2016;
 
         ApplyDeploymentOptions(opts.dep_opts);
 
@@ -487,6 +498,13 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1512; // 75%
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+        // AURA (proposed, not scheduled): compact witness v3 (ML-DSA-44) outputs, by miner signalling.
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].threshold = 1512;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].period = 2016;
 
         ApplyDeploymentOptions(opts.dep_opts);
 
@@ -624,6 +642,13 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1815; // 90%
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+        // AURA (proposed, not scheduled): compact witness v3 (ML-DSA-44) outputs, by miner signalling.
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].threshold = 1815;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].period = 2016;
 
         ApplyDeploymentOptions(options.dep_opts);
 
@@ -721,6 +746,14 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 108; // 75%
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 144; // Faster than normal for regtest (144 instead of 2016)
+        // AURA (proposed): off unless -vbparams=compactpq:<start>:<timeout>, so Bitcoin's regtest
+        // tests of unknown witness versions keep their meaning.
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].threshold = 108; // 75%
+        consensus.vDeployments[Consensus::DEPLOYMENT_COMPACTPQ].period = 144;
 
         consensus.nMinimumChainWork = uint256{};
         consensus.defaultAssumeValid = uint256{};
