@@ -1,0 +1,46 @@
+# Free GitHub code scanning (CodeQL) for AURA Core. Free on public repositories.
+# C/C++ is scanned without a build ("build-mode: none"), so this runs in minutes
+# instead of the ~45-minute full build. Results appear under Security > Code scanning.
+name: CodeQL
+
+on:
+  push:
+    branches: [main, aura-wallet-gui]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"   # every Monday 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: c-cpp
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"

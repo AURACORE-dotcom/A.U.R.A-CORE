@@ -1,0 +1,53 @@
+# Free nightly fuzzing of AURA's own code on GitHub Actions (no OSS-Fuzz needed).
+# Builds the fuzz binary with clang + libFuzzer + AddressSanitizer/UBSan and runs
+# each AURA target for 10 minutes. A crash fails the job and uploads the input.
+name: AURA fuzz
+
+on:
+  schedule:
+    - cron: "41 2 * * *"   # nightly 02:41 UTC
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per target"
+        default: "600"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm cmake ninja-build pkgconf libboost-dev libevent-dev libsqlite3-dev
+      - name: Build fuzz binary
+        run: |
+          cmake -B build -G Ninja -DBUILD_FOR_FUZZING=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DSANITIZERS=fuzzer,address,undefined
+          cmake --build build --target fuzz
+      - name: Run AURA fuzz targets
+        env:
+          SECS: ${{ github.event.inputs.seconds || '600' }}
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          mkdir -p crashes
+          fail=0
+          for t in aura_lwma aura_mldsa aura_pq_spend aura_subsidy; do
+            echo "::group::$t"
+            mkdir -p corpus/$t
+            FUZZ=$t ./build/bin/fuzz -max_total_time=$SECS -artifact_prefix=crashes/$t- corpus/$t || fail=1
+            echo "::endgroup::"
+          done
+          exit $fail
+      - name: Upload crash inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: crashes/

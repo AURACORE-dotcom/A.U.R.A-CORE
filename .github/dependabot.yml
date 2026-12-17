@@ -1,0 +1,10 @@
+# Free Dependabot updates. AURA Core vendors its C/C++ dependencies (depends/),
+# which Dependabot can't follow, so this watches the GitHub Actions used in CI.
+# Dependabot *alerts* and *security updates* are switched on in Settings (see README).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

@@ -14,6 +14,16 @@ Don't open a public issue for them.
 Bugs that are not security problems (crashes you can't exploit, wrong
 explorer output, install trouble) are welcome as normal issues.
 
+## Scope
+
+- AURA Core (this repository): node, wallet, GUI, mining and P2P code.
+- AURA Pay, the AURA web/phone wallet, and the wallet server it talks to
+  (aura-wallet-api.py). Report AURA Pay problems the same way, here.
+
+Out of scope: denial of service by flooding public servers with traffic, social
+engineering, and bugs only in unmodified upstream Bitcoin Core (report those to
+Bitcoin Core, and tell us too).
+
 ## Bug bounty
 
 Serious security bugs reported privately earn a reward of up to
