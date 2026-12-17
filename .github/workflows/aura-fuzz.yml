@@ -24,11 +24,12 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang llvm cmake ninja-build pkgconf libboost-dev libevent-dev libsqlite3-dev
+          # clang 19+ is needed (C++ CTAD for alias templates); Ubuntu 24.04's default clang is 18.
+          sudo apt-get install -y clang-19 llvm-19 libclang-rt-19-dev cmake ninja-build pkgconf libboost-dev libevent-dev libsqlite3-dev
       - name: Build fuzz binary
         run: |
           cmake -B build -G Ninja -DBUILD_FOR_FUZZING=ON \
-            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 \
             -DSANITIZERS=fuzzer,address,undefined
           cmake --build build --target fuzz
       - name: Run AURA fuzz targets
