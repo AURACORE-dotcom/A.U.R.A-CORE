@@ -14,7 +14,8 @@ network refuses to pay. This checks the wallet side (RPC/CLI) of the fix:
 - an older wallet that has classical descriptors loads with a warning and still
   hands out only quantum-safe addresses;
 - validateaddress and deriveaddresses mark classical addresses as unpayable;
-- sends to classical recipients or a classical change address are refused, and
+- sends (including sendall) to classical recipients or a classical change address
+  are refused, and
   the network refuses a raw transaction that pays one.
 """
 
@@ -95,6 +96,10 @@ class WalletAuraQuantumSafeOnlyTest(BitcoinTestFramework):
         assert_raises_rpc_error(-6, QS_ONLY, w.sendtoaddress, LEGACY_ADDR, 1)
         assert_raises_rpc_error(-4, QS_ONLY, w.send, [{w.getnewaddress(): 1}], options={"change_address": LEGACY_ADDR})
         assert_raises_rpc_error(-4, QS_ONLY, w.send, [{w.getnewaddress(): 1}], options={"change_type": "bech32"})
+        balance = w.getbalance()
+        assert_raises_rpc_error(-5, QS_ONLY, w.sendall, [LEGACY_ADDR])
+        assert_raises_rpc_error(-5, QS_ONLY, w.sendall, [w.getnewaddress(), LEGACY_ADDR])
+        assert_equal(w.getbalance(), balance)  # nothing was signed or kept
 
         self.log.info("The network refuses a raw transaction paying a classical address")
         utxo = w.listunspent()[0]

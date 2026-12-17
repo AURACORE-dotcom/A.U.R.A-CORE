@@ -1499,6 +1499,18 @@ RPCMethod sendall()
             CMutableTransaction rawTx{ConstructTransaction(options["inputs"], recipient_key_value_pairs, options["locktime"], rbf, coin_control.m_version)};
             LOCK(pwallet->cs_wallet);
 
+            // AURA: sendall builds its transaction itself, without CreateTransaction's recipient
+            // check. Refuse classical recipients up front; otherwise the wallet would sign and keep
+            // a transaction spending every coin that the network then refuses
+            // (bad-txns-classical-output), and the balance would show 0 until abandontransaction.
+            if (pwallet->m_quantum_safe_only) {
+                for (const CTxOut& out : rawTx.vout) {
+                    if (!IsSpendableQuantumSafeOutput(out.scriptPubKey)) {
+                        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "This network only accepts quantum-safe addresses (witness v2, ML-DSA-65); a sendall recipient is not one");
+                    }
+                }
+            }
+
             CAmount total_input_value(0);
             bool send_max{options.exists("send_max") ? options["send_max"].get_bool() : false};
             if (options.exists("inputs") && options.exists("send_max")) {
