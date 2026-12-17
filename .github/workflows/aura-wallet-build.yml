@@ -44,7 +44,7 @@ jobs:
         run: |
           cmake --build build --target deploy
           contrib/wallet/make-dmg.sh build "${GITHUB_SHA::8}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: aura-wallet-macos
           path: |
@@ -83,7 +83,7 @@ jobs:
           cmake --build build -j "$(nproc)"
           cmake --build build --target deploy
           cd build && sha256sum aura-wallet-win64-setup.exe | tee aura-wallet-win64-setup.exe.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: aura-wallet-windows
           path: |
@@ -135,7 +135,7 @@ jobs:
         run: |
           mkdir -p smoke && tar -C smoke -xzf aura-wallet-*-x86_64-linux.tar.gz
           contrib/wallet/smoke-test.sh smoke/aura-wallet-*/bin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: aura-wallet-linux
           path: |
