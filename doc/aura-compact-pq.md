@@ -35,7 +35,40 @@ can enable it with `-vbparams=compactpq:<start>:<timeout>`. Before activation, r
 refuses to create v3 outputs (they would be anyone-can-spend to today's rules) and refuses to
 spend them; it accepts them from the block before activation, since that block enforces them.
 
-Not done yet: wallet support (descriptor, signing, GUI), PSBT, fuzz targets.
+## Wallet
+
+- Output type `compact`: descriptors `pq44(KEY)` and `pq44multi(k,KEY,...)` (up to 6 keys),
+  default path `/9001h`. Keys come from the same wallet seed as the standard ML-DSA-65 keys,
+  with their own domain tag, so the two key sets never overlap.
+- New descriptor wallets get compact descriptors next to the standard ones; older wallets add
+  them with `createwalletdescriptor compact`. Standard (pq) stays the default address type.
+- Before the network enforces the rules, the wallet refuses to make compact addresses or change
+  and refuses to pay them, with a message saying why. `validateaddress` reports
+  `quantum_safe: false` with that reason, and the GUI hides the compact choice.
+- `-addresstype=compact` makes compact receiving addresses and change; change falls back to
+  standard while compact is not active.
+- Signing works through `signrawtransactionwithwallet` and the normal send RPCs.
+
+Not done yet: PSBT finishing for v3 (`send`/`walletprocesspsbt`), hardware/external signers,
+fuzz targets, outside review.
+
+## Testnet run (plan)
+
+`-vbparams` works only on regtest, so a testnet run needs a test build with a start time set
+for the test network.
+
+1. Build from this branch with `compactpq` scheduled on a fresh test network (start about a
+   day after launch, 2,016-block periods, 75% threshold). At 2.5-minute blocks a period is
+   about 3.5 days, so activation takes 1-2 weeks.
+2. Run a mix: miners on the new build signalling, at least one miner on the new build not
+   signalling, and v1.0.1 nodes (which don't know v3). Check the old nodes follow the chain.
+3. Before activation: check v3 payments are refused by wallets and relay. After lock-in and
+   activation: make, pay and spend compact single-key and multisig addresses; batch payments;
+   combine coins; spend old v2 coins; restore a wallet from backup and see compact coins.
+4. Explorer and pool software: show `aura1r...` addresses and sizes correctly.
+5. Try to break it: invalid v3 signatures, v2 keys in v3 scripts and the reverse, oversized
+   witnesses, reorgs across the activation height.
+6. Write down results; mainnet scheduling is a separate decision.
 
 ## Tests
 
