@@ -146,7 +146,11 @@ jobs:
     name: Upload to the GitHub release
     needs: [macos, windows, linux]
     # Runs even when a job was skipped or GitHub had no free Mac machine, and uploads what built.
-    if: always() && inputs.release_tag != '' && needs.linux.result == 'success' && needs.windows.result == 'success'
+    # A failed build stops the upload; a skipped one (e.g. target macos to add the Mac package later) doesn't.
+    if: >-
+      always() && inputs.release_tag != '' &&
+      !contains(fromJSON('["failure","cancelled"]'), needs.linux.result) &&
+      !contains(fromJSON('["failure","cancelled"]'), needs.windows.result)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -164,6 +168,10 @@ jobs:
           ls -la
           files=$(ls AURA-Wallet-*.dmg aura-wallet-win64-setup.exe aura-wallet-*-x86_64-linux.tar.gz 2>/dev/null || true)
           [ -n "$files" ] || { echo "nothing built"; exit 1; }
-          sha256sum $files > SHA256SUMS-packages.txt
+          # Keep the checksums of files already on the release, replace those built now.
+          gh release download "$TAG" -p SHA256SUMS-packages.txt -O old-sums.txt --repo "$GITHUB_REPOSITORY" 2>/dev/null || : > old-sums.txt
+          sha256sum $files > new-sums.txt
+          for f in $files; do sed -i "/  ${f}\$/d" old-sums.txt; done
+          cat old-sums.txt new-sums.txt | sort -k2 > SHA256SUMS-packages.txt
           cat SHA256SUMS-packages.txt
           gh release upload "$TAG" $files SHA256SUMS-packages.txt --clobber --repo "$GITHUB_REPOSITORY"
