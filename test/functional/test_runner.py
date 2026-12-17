@@ -259,6 +259,7 @@ BASE_SCRIPTS = [
     'p2p_invalid_tx.py --v2transport',
     'p2p_v2_transport.py',
     'p2p_v2_encrypted.py',
+    'p2p_aura_v2only.py',
     'p2p_v2_misbehaving.py',
     'example_test.py',
     'mempool_truc.py',

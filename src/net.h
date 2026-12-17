@@ -108,6 +108,9 @@ inline constexpr size_t DEFAULT_MAXRECEIVEBUFFER = 5 * 1000;
 inline constexpr size_t DEFAULT_MAXSENDBUFFER    = 1 * 1000;
 
 inline constexpr bool DEFAULT_V2_TRANSPORT{true};
+/** AURA: -v2only (encrypted only): refuse peers that use unencrypted v1 transport.
+ *  On by default on every network except regtest (see init.cpp); this is the regtest/unit default. */
+inline constexpr bool DEFAULT_V2_ONLY{false};
 
 struct AddedNodeParams {
     std::string m_added_node;
@@ -1128,6 +1131,8 @@ public:
         bool whitelist_forcerelay = DEFAULT_WHITELISTFORCERELAY;
         bool whitelist_relay = DEFAULT_WHITELISTRELAY;
         bool m_capture_messages = false;
+        //! AURA: only accept encrypted (BIP324 v2) connections, see -v2only.
+        bool m_v2_only = DEFAULT_V2_ONLY;
     };
 
     void Init(const Options& connOptions) EXCLUSIVE_LOCKS_REQUIRED(!m_added_nodes_mutex, !m_total_bytes_sent_mutex)
@@ -1167,7 +1172,11 @@ public:
         whitelist_forcerelay = connOptions.whitelist_forcerelay;
         whitelist_relay = connOptions.whitelist_relay;
         m_capture_messages = connOptions.m_capture_messages;
+        m_v2_only = connOptions.m_v2_only;
     }
+
+    //! AURA: true if only encrypted (BIP324 v2) peers are accepted (-v2only).
+    bool V2Only() const { return m_v2_only; }
 
     // test only
     void SetCaptureMessages(bool cap) { m_capture_messages = cap; }
@@ -1825,6 +1834,9 @@ private:
      * and manual peers with default permissions.
      */
     bool whitelist_relay;
+
+    //! AURA: refuse unencrypted (v1) peers, see -v2only.
+    bool m_v2_only{DEFAULT_V2_ONLY};
 
     /**
      * flag for whether messages are captured

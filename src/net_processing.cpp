@@ -3915,6 +3915,13 @@ void PeerManagerImpl::ProcessMessage(Peer& peer, CNode& pfrom, const std::string
             return;
         }
 
+        // AURA: with -v2only, peers that did not set up an encrypted (v2) connection are refused.
+        if (m_connman.V2Only() && pfrom.m_transport->GetInfo().transport_type != TransportProtocolType::V2) {
+            LogDebug(BCLog::NET, "refusing unencrypted v1 peer=%d (-v2only)\n", pfrom.GetId());
+            pfrom.fDisconnect = true;
+            return;
+        }
+
         int64_t nTime;
         CService addrMe;
         uint64_t nNonce = 1;

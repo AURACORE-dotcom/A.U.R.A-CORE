@@ -31,6 +31,7 @@ check "help text has no satoshi or bitcoin.conf" '! grep -qiE "satoshi|bitcoin\.
 trap 'cli stop >/dev/null 2>&1; sleep 2; rm -rf "$dd"' EXIT
 
 check "node starts on mainnet (fresh datadir)" '[[ $(cli getblockchaininfo | grep -c "\"chain\": \"main\"") == 1 ]]'
+check "encrypted only is on by default (unencrypted peers refused)" 'grep -q "Encrypted only (-v2only=1)" "$dd/debug.log"'
 check "fee rate unit is AURA/kvB" 'cli -getinfo | grep -q "(AURA/kvB)"'
 cli -named createwallet wallet_name=smoke passphrase="$PASSPHRASE" >/dev/null
 descs=$(cli -rpcwallet=smoke listdescriptors | grep -o '"desc": "[a-z]*(' | sort -u)
