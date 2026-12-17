@@ -422,9 +422,13 @@ void CoinControlDialog::updateLabels(CCoinControl& m_coin_control, WalletModel *
             } else if (witnessversion == 1) { // P2TR key-path spend
                 // 1 WU (witness item count) + 65 WU (Schnorr signature with len byte)
                 nBytesInputs += 66 / WITNESS_SCALE_FACTOR;
+            } else if (witnessversion == 2) { // AURA quantum-safe (ML-DSA-65) single-key spend
+                // 1 WU (witness item count) + 3,312 WU (signature with len byte) + 1,959 WU (<pk> OP_CHECKSIG script with len byte).
+                // Every AURA coin is witness v2; this used to throw and close the app when coin control was on.
+                nBytesInputs += (1 + 3 + 3309 + 3 + 1956 + WITNESS_SCALE_FACTOR - 1) / WITNESS_SCALE_FACTOR;
             } else {
-                // not supported, should be unreachable
-                throw std::runtime_error("Trying to spend future segwit version script");
+                // Unknown witness version: count a large input rather than stop the GUI.
+                nBytesInputs += 1500;
             }
             fWitness = true;
         }
