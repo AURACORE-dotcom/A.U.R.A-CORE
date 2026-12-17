@@ -141,6 +141,12 @@ static void initTranslations(QTranslator &qtTranslatorBase, QTranslator &qtTrans
         QApplication::installTranslator(&qtTranslator);
     }
 
+    // AURA: the bundled translations come from Bitcoin Core and still talk about Bitcoin, so
+    // the app is English-only until AURA has its own translations. (Qt's own strings above,
+    // such as OK/Cancel, are still translated.)
+    static constexpr bool LOAD_APP_TRANSLATIONS{false};
+    if (!LOAD_APP_TRANSLATIONS) return;
+
     // Load e.g. bitcoin_de.qm (shortcut "de" needs to be defined in bitcoin.qrc)
     if (translatorBase.load(lang, ":/translations/")) {
         QApplication::installTranslator(&translatorBase);
@@ -499,7 +505,7 @@ int GuiMain(int argc, char* argv[])
 
     /// 1. Basic Qt initialization (not dependent on parameters or configuration)
     Q_INIT_RESOURCE(bitcoin);
-    Q_INIT_RESOURCE(bitcoin_locale);
+    // AURA: the bitcoin_locale translations are not built in (see src/qt/CMakeLists.txt).
 
 #if defined(QT_QPA_PLATFORM_ANDROID)
     QApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);

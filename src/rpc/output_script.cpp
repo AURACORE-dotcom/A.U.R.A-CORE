@@ -107,7 +107,9 @@ static RPCMethod createmultisig()
     return RPCMethod{
         "createmultisig",
         "Creates a multi-signature address with n signatures of m keys required.\n"
-        "It returns a json object with the address and redeemScript.\n",
+        "It returns a json object with the address and redeemScript.\n"
+        "Not available on AURA's main, test and signet networks, which only accept quantum-safe\n"
+        "addresses: use a pqmulti(...) descriptor there.\n",
         {
             {"nrequired", RPCArg::Type::NUM, RPCArg::Optional::NO, "The number of required signatures out of the m keys."},
             {"keys", RPCArg::Type::ARR, RPCArg::Optional::NO, "The hex-encoded public keys.",
@@ -136,6 +138,9 @@ static RPCMethod createmultisig()
                 },
         [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
         {
+            if (Params().GetConsensus().fPostQuantumOutputsOnly) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "This network only accepts quantum-safe addresses, so createmultisig (classical keys) is not available. Use a pqmulti(...) descriptor instead");
+            }
             int required = request.params[0].getInt<int>();
 
             // Get the public keys

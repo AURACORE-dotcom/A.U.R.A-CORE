@@ -87,6 +87,8 @@ class WalletAuraQuantumSafeOnlyTest(BitcoinTestFramework):
         assert "error" not in node.validateaddress(qs)
         pk = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
         assert_raises_rpc_error(-5, QS_ONLY, node.deriveaddresses, descsum_create(f"pkh({pk})"))
+        assert_raises_rpc_error(-5, QS_ONLY, node.createmultisig, 1, [pk])
+        assert_raises_rpc_error(-3, "can't sign messages yet", w.signmessage, qs, "hello")
 
         self.log.info("Sends to classical recipients or change addresses are refused")
         self.generatetoaddress(node, COINBASE_MATURITY + 1, qs)

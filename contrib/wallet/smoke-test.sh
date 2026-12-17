@@ -24,6 +24,8 @@ check "aurad -version names AURA Core" '[[ $ver == *"AURA Core"* ]]'
 check "aurad -version has no Bitcoin links" '[[ $ver != *bitcoincore.org* && $ver != *github.com/bitcoin/bitcoin* ]]'
 help=$("$bin/aurad" -help; "$bin/aura-cli" -help)
 check "help text says aurad/aura-cli, not bitcoind/bitcoin-cli" '! grep -qE "bitcoind|bitcoin-cli|connects to the Bitcoin network" <<<"$help"'
+check "copyright names AURA Core developers first" '[[ $(sed -n 2p <<<"$ver") == *"The AURA Core developers"* ]]'
+check "help text has no satoshi or bitcoin.conf" '! grep -qiE "satoshi|bitcoin\.conf|\.bitcoin/" <<<"$help"'
 
 "$bin/aurad" -datadir="$dd" -connect=0 -listen=0 -dnsseed=0 -fixedseeds=0 -daemon >/dev/null
 trap 'cli stop >/dev/null 2>&1; sleep 2; rm -rf "$dd"' EXIT
@@ -43,6 +45,11 @@ check "validateaddress flags the classical A... address" 'cli validateaddress $C
 cli -rpcwallet=smoke walletpassphrase "$PASSPHRASE" 60
 out=$(cli -rpcwallet=smoke sendtoaddress $CLASSICAL 1 2>&1)
 check "Send to the classical address is refused" '[[ $out == *"only accepts quantum-safe addresses"* ]]'
+check "createmultisig (classical keys) is refused" '! cli createmultisig 1 "[\"02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5\"]" >/dev/null 2>&1'
+rpchelp=$(for c in $(cli help | grep -vE "^(==|$)" | cut -d" " -f1); do cli help "$c"; done)
+check "RPC help has no Bitcoin, BTC, satoshi or bc1 examples" '! grep -qE "Bitcoin|BTC|[Ss]atoshi|bitcoin-cli|bitcoind|\bbc1q|\b1D1Z" <<<"$rpchelp"'
+ex=$(grep -oE "aura1z[a-z0-9]{50,}" <<<"$rpchelp" | sort -u | head -1)
+check "RPC help example address is a valid quantum-safe address" '[[ -n $ex ]] && cli validateaddress "$ex" | grep -q "\"quantum_safe\": true"'
 
 echo
 if [ "$fails" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "$fails CHECK(S) FAILED"; fi

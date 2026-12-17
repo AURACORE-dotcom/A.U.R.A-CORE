@@ -155,7 +155,9 @@ OptionsDialog::OptionsDialog(QWidget* parent, bool enableWallet)
 
     ui->lang->setToolTip(ui->lang->toolTip().arg(CLIENT_NAME));
     ui->lang->addItem(QString("(") + tr("default") + QString(")"), QVariant(""));
-    for (const QString &langStr : translations.entryList())
+    // AURA: English only for now (see initTranslations), so no other languages are offered.
+    ui->lang->setEnabled(false);
+    for (const QString &langStr : QStringList{})
     {
         QLocale locale(langStr);
 

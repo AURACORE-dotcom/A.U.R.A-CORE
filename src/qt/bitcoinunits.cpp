@@ -34,7 +34,7 @@ QString BitcoinUnits::longName(Unit unit)
     case Unit::BTC: return QString("AURA");
     case Unit::mBTC: return QString("mAURA");
     case Unit::uBTC: return QString::fromUtf8("µAURA");
-    case Unit::SAT: return QString("Satoshi (sat)");
+    case Unit::SAT: return QString("sat");
     } // no default case, so the compiler can warn about missing cases
     AssertUnreachable();
 }
@@ -56,7 +56,7 @@ QString BitcoinUnits::description(Unit unit)
     case Unit::BTC: return QString("AURA");
     case Unit::mBTC: return QString("Milli-AURA (1 / 1" THIN_SP_UTF8 "000)");
     case Unit::uBTC: return QString("Micro-AURA (1 / 1" THIN_SP_UTF8 "000" THIN_SP_UTF8 "000)");
-    case Unit::SAT: return QString("Satoshi (sat) (1 / 100" THIN_SP_UTF8 "000" THIN_SP_UTF8 "000)");
+    case Unit::SAT: return QString("sat, the smallest unit (1 / 100" THIN_SP_UTF8 "000" THIN_SP_UTF8 "000 AURA)");
     } // no default case, so the compiler can warn about missing cases
     AssertUnreachable();
 }

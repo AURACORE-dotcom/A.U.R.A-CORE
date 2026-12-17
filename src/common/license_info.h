@@ -7,7 +7,12 @@
 
 #include <string>
 
-std::string CopyrightHolders(const std::string& strPrefix);
+//! Copyright lines. own_prefix is used for the AURA Core line and strPrefix for
+//! the Bitcoin Core line it is based on (own_prefix defaults to strPrefix).
+std::string CopyrightHolders(const std::string& strPrefix, const std::string& own_prefix = {});
+
+//! Years of the AURA Core copyright, e.g. "2026" or "2026-2027".
+std::string AuraCopyrightYears();
 
 /** Returns licensing information (for -version) */
 std::string LicenseInfo();

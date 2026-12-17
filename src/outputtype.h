@@ -35,6 +35,8 @@ inline constexpr auto OUTPUT_TYPES = std::array{
 std::optional<OutputType> ParseOutputType(std::string_view str);
 const std::string& FormatOutputType(OutputType type);
 std::string FormatAllOutputTypes();
+//! Wallet address types for RPC help: "pq" first, and the old types (regtest only).
+std::string FormatWalletOutputTypes();
 
 /**
  * Get a destination of the requested type (if possible) to the specified script.
