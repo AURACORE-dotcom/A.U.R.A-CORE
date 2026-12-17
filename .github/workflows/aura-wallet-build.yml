@@ -66,7 +66,7 @@ jobs:
             git ca-certificates pkgconf bzip2 xz-utils patch file
       - uses: actions/checkout@v4
       - name: Cache depends
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             depends/built
@@ -115,7 +115,7 @@ jobs:
           pip3 install "cmake>=3.25,<4"
       - uses: actions/checkout@v4
       - name: Cache depends
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             depends/built
