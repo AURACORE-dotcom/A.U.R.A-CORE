@@ -41,7 +41,9 @@ jobs:
         run: brew install cmake boost pkgconf libevent qt@6 qrencode
       - name: Dependencies (depends, Intel)
         if: ${{ endsWith(inputs.mac_runner || 'macos-15', '-intel') }}
-        run: make -C depends NO_ZMQ=1 NO_IPC=1 NO_USDT=1 -j "$(sysctl -n hw.ncpu)"
+        # No -j here: macOS's make 3.81 passes a bare "-j" on to Qt's ninja, which fails.
+        # Ninja builds Qt (the slow part) on all cores by itself.
+        run: make -C depends NO_ZMQ=1 NO_IPC=1 NO_USDT=1
       - name: Configure
         run: |
           if [[ "${{ inputs.mac_runner }}" == *-intel ]]; then
