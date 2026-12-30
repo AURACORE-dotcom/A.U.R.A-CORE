@@ -12,6 +12,11 @@ on:
         # "both" = macOS + Windows (kept for older runs); "all" adds Linux.
         options: [all, both, linux, macos, windows]
         default: all
+      mac_runner:
+        description: GitHub Mac machine to use (try another when GitHub has no free Apple Silicon Mac)
+        type: choice
+        options: [macos-15, macos-26, macos-15-intel]
+        default: macos-15
       release_tag:
         description: Upload the packages that build to this existing GitHub release (empty = don't)
         type: string
@@ -22,9 +27,10 @@ permissions:
 
 jobs:
   macos:
-    name: macOS (Apple Silicon) .dmg
+    name: macOS .dmg (${{ inputs.mac_runner || 'macos-15' }})
     if: contains(fromJSON('["all","both","macos"]'), inputs.target)
-    runs-on: macos-15
+    # macos-15-intel builds an x86_64 .dmg, which also runs on Apple Silicon Macs (Rosetta).
+    runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
