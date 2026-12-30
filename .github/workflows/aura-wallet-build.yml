@@ -33,7 +33,7 @@ jobs:
     runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Homebrew no longer ships ready-made packages for Intel Macs, so Intel builds use the
       # depends system (Qt and the rest built from pinned sources) instead of brew.
       - name: Dependencies (Homebrew, Apple Silicon)
@@ -81,7 +81,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends build-essential g++-mingw-w64-ucrt64 nsis cmake make curl bison python3 zip \
             git ca-certificates pkgconf bzip2 xz-utils patch file
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Cache depends
         uses: actions/cache@v4
         with:
@@ -130,7 +130,7 @@ jobs:
           update-alternatives --install /usr/bin/cc cc /usr/bin/gcc-12 100
           update-alternatives --install /usr/bin/c++ c++ /usr/bin/g++-12 100
           pip3 install "cmake>=3.25,<4"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Cache depends
         uses: actions/cache@v4
         with:
