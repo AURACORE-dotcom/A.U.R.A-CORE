@@ -15,7 +15,7 @@ permissions:
 jobs:
   kit:
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 12
     defaults:
       run:
         shell: powershell
@@ -43,7 +43,7 @@ jobs:
           New-Item -ItemType Directory C:\aura-regtest | Out-Null
           $cli = 'C:\Program Files\AURA Wallet\daemon\aura-cli.exe'
           # Plays the user: creates a wallet (with a space in its name) once the app answers.
-          $job = Start-Job { param($cli) for ($i=0; $i -lt 60; $i++) { Start-Sleep 2; & $cli -regtest -datadir=C:\aura-regtest createwallet 'my wallet' 2>$null; if ($LASTEXITCODE -eq 0) { break } } } -ArgumentList $cli
+          $job = Start-Job { param($cli) for ($i=0; $i -lt 60; $i++) { Start-Sleep 2; & $cli -regtest -datadir=C:\aura-regtest -named createwallet 'wallet_name=my wallet' load_on_startup=true 2>$null; if ($LASTEXITCODE -eq 0) { break } } } -ArgumentList $cli
           $one = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd"' | Out-String
           $one; if ($LASTEXITCODE -ne 0 -or $one -notmatch 'Block found' -or $one -notmatch 'No wallet is open yet') { throw 'first run failed' }
           $two = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd" -Threads 1' | Out-String
@@ -54,7 +54,7 @@ jobs:
           "Immature: $($b.mine.immature)  spendable: $($b.mine.trusted)"
           if (($b.mine.immature + $b.mine.trusted) -le 0) { throw 'no coins in the wallet' }
           & $cli -regtest -datadir=C:\aura-regtest stop
-          Start-Sleep 8
+          Get-Process aura-qt -ErrorAction SilentlyContinue | Wait-Process -Timeout 60
       - name: App already open without the command connection
         env:
           AURA_MINE_TEST_ARGS: '-regtest -datadir=C:\aura-regtest'
