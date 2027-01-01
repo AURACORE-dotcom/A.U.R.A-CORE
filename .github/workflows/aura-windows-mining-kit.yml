@@ -1,0 +1,79 @@
+# Tests contrib/mainnet/windows (the double-click mining kit) on real Windows with the
+# released AURA Wallet installer. It never mines on AURA mainnet or testnet: the mining
+# part runs for a few seconds on a private regtest chain, which needs no real work.
+name: Windows mining kit test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-mining-kit]
+    paths: ['contrib/mainnet/windows/**', '.github/workflows/aura-windows-mining-kit.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    env:
+      AURA_MINE_NO_PAUSE: '1'
+      AURA_MINE_TEST_SECONDS: '6'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Without the wallet installed, it says what to install
+        run: |
+          $out = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd"' | Out-String
+          $out
+          if ($LASTEXITCODE -ne 1 -or $out -notmatch "isn't installed") { throw 'wrong result' }
+          exit 0
+      - name: Install the released wallet
+        run: |
+          Invoke-WebRequest -UseBasicParsing https://github.com/AURACORE-dotcom/A.U.R.A-CORE/releases/latest/download/aura-wallet-win64-setup.exe -OutFile setup.exe
+          Get-FileHash setup.exe
+          Start-Process .\setup.exe -ArgumentList '/S' -Wait
+          Get-ChildItem 'C:\Program Files\AURA Wallet' -Recurse -Filter *.exe | Select-Object FullName
+      - name: Mine on a private regtest chain, twice (opens the app, then finds it open)
+        env:
+          AURA_MINE_TEST_ARGS: '-regtest -datadir=C:\aura-regtest'
+        run: |
+          New-Item -ItemType Directory C:\aura-regtest | Out-Null
+          $cli = 'C:\Program Files\AURA Wallet\daemon\aura-cli.exe'
+          # Plays the user: creates a wallet (with a space in its name) once the app answers.
+          $job = Start-Job { param($cli) for ($i=0; $i -lt 60; $i++) { Start-Sleep 2; & $cli -regtest -datadir=C:\aura-regtest createwallet 'my wallet' 2>$null; if ($LASTEXITCODE -eq 0) { break } } } -ArgumentList $cli
+          $one = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd"' | Out-String
+          $one; if ($LASTEXITCODE -ne 0 -or $one -notmatch 'Block found' -or $one -notmatch 'No wallet is open yet') { throw 'first run failed' }
+          $two = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd" -Threads 1' | Out-String
+          $two; if ($LASTEXITCODE -ne 0 -or $two -notmatch 'already open' -or $two -notmatch 'with 1 threads') { throw 'second run failed' }
+          $info = & $cli -regtest -datadir=C:\aura-regtest getmininginfo | Out-String | ConvertFrom-Json
+          if ($info.localminer.running) { throw 'still mining after the kit stopped' }
+          $b = & $cli -regtest -datadir=C:\aura-regtest '-rpcwallet=my wallet' getbalances | Out-String | ConvertFrom-Json
+          "Immature: $($b.mine.immature)  spendable: $($b.mine.trusted)"
+          if (($b.mine.immature + $b.mine.trusted) -le 0) { throw 'no coins in the wallet' }
+          & $cli -regtest -datadir=C:\aura-regtest stop
+          Start-Sleep 8
+      - name: App already open without the command connection
+        env:
+          AURA_MINE_TEST_ARGS: '-regtest -datadir=C:\aura-regtest'
+        run: |
+          $app = Start-Process 'C:\Program Files\AURA Wallet\aura-qt.exe' -ArgumentList '-regtest','-datadir=C:\aura-regtest' -PassThru
+          Start-Sleep 8
+          $job = Start-Job { param($id) Start-Sleep 15; Stop-Process -Id $id -Force } -ArgumentList $app.Id
+          $out = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd"' | Out-String
+          $out; if ($LASTEXITCODE -ne 0 -or $out -notmatch 'Please close it' -or $out -notmatch 'Mining stopped') { throw 'failed' }
+          Get-Process aura-qt | Stop-Process -Force
+      - name: Real network, up to the point where mining would start (no mining)
+        env:
+          AURA_MINE_TEST_NO_MINING: '1'
+          AURA_MINE_TEST_ARGS: '-datadir=C:\aura-main'
+        run: |
+          New-Item -ItemType Directory C:\aura-main | Out-Null
+          $cli = 'C:\Program Files\AURA Wallet\daemon\aura-cli.exe'
+          $job = Start-Job { param($cli) for ($i=0; $i -lt 60; $i++) { Start-Sleep 2; & $cli -datadir=C:\aura-main createwallet w 2>$null; if ($LASTEXITCODE -eq 0) { break } } } -ArgumentList $cli
+          $out = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd"' | Out-String
+          $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch 'In sync at block' -or $out -notmatch 'ready to mine to aura1z') { throw 'failed' }
+          Get-Process aura-qt | Stop-Process -Force
