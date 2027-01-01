@@ -68,12 +68,15 @@ jobs:
       - name: Real network, up to the point where mining would start (no mining)
         env:
           AURA_MINE_TEST_NO_MINING: '1'
-          AURA_MINE_TEST_ARGS: '-datadir=C:\aura-main'
         run: |
-          New-Item -ItemType Directory C:\aura-main | Out-Null
+          # The data folder comes from the app's own setting, as for a real user (and has a space in it).
+          New-Item -ItemType Directory 'C:\aura main' | Out-Null
+          New-Item -Path 'HKCU:\SOFTWARE\AURA\AURA-Wallet' -Force | Out-Null
+          Set-ItemProperty 'HKCU:\SOFTWARE\AURA\AURA-Wallet' strDataDir 'C:/aura main'
           $cli = 'C:\Program Files\AURA Wallet\daemon\aura-cli.exe'
-          $job = Start-Job { param($cli) for ($i=0; $i -lt 60; $i++) { Start-Sleep 2; & $cli -datadir=C:\aura-main createwallet w 2>$null; if ($LASTEXITCODE -eq 0) { break } } } -ArgumentList $cli
+          $job = Start-Job { param($cli) for ($i=0; $i -lt 60; $i++) { Start-Sleep 2; & $cli '-datadir=C:\aura main' createwallet w 2>$null; if ($LASTEXITCODE -eq 0) { break } } } -ArgumentList $cli
           $out = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd"' | Out-String
           $out
           if ($LASTEXITCODE -ne 0 -or $out -notmatch 'In sync at block' -or $out -notmatch 'ready to mine to aura1z') { throw 'failed' }
+          if (-not (Test-Path 'C:\aura main\blocks')) { throw 'wrong data folder' }
           Get-Process aura-qt | Stop-Process -Force
