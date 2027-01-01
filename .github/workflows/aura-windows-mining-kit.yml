@@ -30,6 +30,13 @@ jobs:
           $out
           if ($LASTEXITCODE -ne 1 -or $out -notmatch "isn't installed") { throw 'wrong result' }
           exit 0
+      - name: Started without unzipping, it says to unzip first
+        run: |
+          New-Item -ItemType Directory C:\alone | Out-Null
+          Copy-Item 'contrib\mainnet\windows\Mine AURA.cmd' C:\alone
+          $out = cmd /c '"C:\alone\Mine AURA.cmd"' | Out-String
+          $out; if ($LASTEXITCODE -ne 1 -or $out -notmatch 'unzip the folder first') { throw 'wrong result' }
+          exit 0
       - name: Install the released wallet
         run: |
           Invoke-WebRequest -UseBasicParsing https://github.com/AURACORE-dotcom/A.U.R.A-CORE/releases/latest/download/aura-wallet-win64-setup.exe -OutFile setup.exe
@@ -45,9 +52,9 @@ jobs:
           # Plays the user: creates a wallet (with a space in its name) once the app answers.
           $job = Start-Job { param($cli) for ($i=0; $i -lt 60; $i++) { Start-Sleep 2; & $cli -regtest -datadir=C:\aura-regtest -named createwallet 'wallet_name=my wallet' load_on_startup=true 2>$null; if ($LASTEXITCODE -eq 0) { break } } } -ArgumentList $cli
           $one = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd"' | Out-String
-          $one; if ($LASTEXITCODE -ne 0 -or $one -notmatch 'Block found' -or $one -notmatch 'No wallet is open yet') { throw 'first run failed' }
+          $one; if ($LASTEXITCODE -ne 0 -or $one -notmatch 'blocks? found!' -or $one -notmatch 'No wallet is open yet') { throw 'first run failed' }
           $two = cmd /c '"contrib\mainnet\windows\Mine AURA.cmd" -Threads 1' | Out-String
-          $two; if ($LASTEXITCODE -ne 0 -or $two -notmatch 'already open' -or $two -notmatch 'with 1 threads') { throw 'second run failed' }
+          $two; if ($LASTEXITCODE -ne 0 -or $two -notmatch 'already open' -or $two -notmatch 'with 1 thread into') { throw 'second run failed' }
           $info = & $cli -regtest -datadir=C:\aura-regtest getmininginfo | Out-String | ConvertFrom-Json
           if ($info.localminer.running) { throw 'still mining after the kit stopped' }
           $b = & $cli -regtest -datadir=C:\aura-regtest '-rpcwallet=my wallet' getbalances | Out-String | ConvertFrom-Json

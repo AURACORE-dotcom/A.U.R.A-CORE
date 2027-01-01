@@ -53,6 +53,12 @@ bash aura-mac.sh backup    # encrypted copy in ~/AURA-backups; copy it to two US
 bash aura-mac.sh stop
 ```
 
+## On Windows
+
+Install the AURA Wallet app from the latest release, then double-click `Mine AURA.cmd` in
+[`windows/`](windows/). It opens the wallet, waits until it is in sync and mines into it with
+the miner built into the app. Press Q to stop. See [`windows/README.txt`](windows/README.txt).
+
 ## Mine with xmrig
 
 AURA uses RandomX (`rx/0`). Run the solo bridge from the AURA Core source

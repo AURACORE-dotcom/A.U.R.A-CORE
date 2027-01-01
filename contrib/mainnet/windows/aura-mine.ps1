@@ -150,7 +150,7 @@ function Select-Threads {
     $half = [Math]::Max(1, [int][Math]::Floor($cpus / 2))
     if ($TestSeconds) { return $half }
     Write-Host ''
-    Write-Host "This PC can run $cpus threads. More threads mine faster, but use more power and make more heat."
+    Write-Host "This PC has $cpus CPU threads. Using more of them mines faster, but uses more power and makes more heat."
     while ($true) {
         $t = Read-Host "How many to use? (Enter = $half, which keeps the PC usable)"
         if (-not $t) { return $half }
@@ -212,7 +212,9 @@ function Watch-Mining([string]$Address, [int]$N) {
         if (-not $m.running) { throw [AuraStop]::new("Mining was switched off in the app. Blocks found this time: $found") }
         if ($m.blocks_found -gt 0) {
             $found += $m.blocks_found
-            Write-Host ("{0:HH:mm}  Block found! The reward can be spent after 400 more blocks (about 17 hours)." -f (Get-Date)) -ForegroundColor Green
+            $what = 'Block found!'
+            if ($m.blocks_found -gt 1) { $what = "$($m.blocks_found) blocks found!" }
+            Write-Host ("{0:HH:mm}  {1} Mined coins can be spent after 400 more blocks (about 17 hours)." -f (Get-Date), $what) -ForegroundColor Green
             # Each block pays a new address of the same wallet. If none is left (a locked wallet
             # runs out after many blocks), keep using the current one.
             $fresh = New-MiningAddress
@@ -252,7 +254,9 @@ try {
     Start-Mining $address $n
     $mining = $true
     Write-Host ''
-    Write-Host "Mining with $n threads into your wallet. First address: $address" -ForegroundColor Green
+    $word = 'threads'
+    if ($n -eq 1) { $word = 'thread' }
+    Write-Host "Mining with $n $word into your wallet. First address: $address" -ForegroundColor Green
     Write-Host 'Press Q in this window to stop mining. Closing AURA Wallet also stops it.'
     Write-Host ''
     $found = Watch-Mining $address $n

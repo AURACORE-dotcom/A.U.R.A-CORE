@@ -19,7 +19,9 @@ which is about 30 times slower.
 
 ## 1. Built-in miner
 
-Start the node with your address:
+On Windows, `contrib/mainnet/windows/` starts it with a double-click and pays into the
+AURA Wallet app. Or start the node yourself,
+with your address:
 
 ```
 aurad -mineaddress=aura1z... [-minethreads=4]
