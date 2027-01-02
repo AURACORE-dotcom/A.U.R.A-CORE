@@ -477,6 +477,33 @@ BOOST_AUTO_TEST_CASE(aura_lwma_follows_hashrate)
     BOOST_CHECK_MESSAGE(avg >= T * 9 / 10 && avg <= T * 11 / 10, "average solve time " << avg);
 }
 
+BOOST_AUTO_TEST_CASE(aura_lwma_exact_values)
+{
+    // Exact results for uneven block times (some out of order, some over the 6T cap) and changing
+    // difficulty. The expected values come from a separate Python version of the rule, not from
+    // this code, so any change to the weights, the cap or the out-of-order handling shows up.
+    const auto consensus = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
+    std::vector<CBlockIndex> blocks(333);
+    int64_t time{1796256000};
+    for (int64_t i = 0; i < int64_t(blocks.size()); i++) {
+        if (i > 0) time += (i * i * 37 % 1500) - 200;
+        blocks[i].pprev = i ? &blocks[i - 1] : nullptr;
+        blocks[i].nHeight = i;
+        blocks[i].nTime = time;
+        blocks[i].nBits = i ? 0x1c100000 + (i * 7919 % 4096) * 256 : 0x1d0fffff;
+    }
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[89], nullptr, consensus), 0x1d0fffffU); // still the genesis difficulty
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[90], nullptr, consensus), 0x1c557878U); // first LWMA result
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[91], nullptr, consensus), 0x1c544baeU);
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[149], nullptr, consensus), 0x1c514de2U);
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[199], nullptr, consensus), 0x1c484162U);
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[332], nullptr, consensus), 0x1c546e24U);
+
+    // At an absurd difficulty the average rounds to zero. The result must stay a valid target.
+    auto tiny{MakeChain(200, consensus.nPowTargetSpacing, 0x03000001)};
+    BOOST_CHECK_EQUAL(Target(GetNextWorkRequired(&tiny.back(), nullptr, consensus)).GetLow64(), 1U);
+}
+
 void sanity_check_chainparams(const ArgsManager& args, ChainType chain_type)
 {
     const auto chainParams = CreateChainParams(args, chain_type);
