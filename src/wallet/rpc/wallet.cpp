@@ -232,6 +232,7 @@ static RPCMethod loadwallet()
                 {
                     {"filename", RPCArg::Type::STR, RPCArg::Optional::NO, "The path to the directory of the wallet to be loaded, either absolute or relative to the \"wallets\" directory. The \"wallets\" directory is set by the -walletdir option and defaults to the \"wallets\" folder within the data directory."},
                     {"load_on_startup", RPCArg::Type::BOOL, RPCArg::Optional::OMITTED, "Save wallet name to persistent settings and load on startup. True to add wallet to startup list, false to remove, null to leave unchanged."},
+                    {"passphrase", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "The passphrase of an encrypted wallet, to catch up with the chain unlocked (quantum-safe addresses can only be prepared with the private keys). The wallet is locked again when the scan ends."},
                 },
                 RPCResult{
                     RPCResult::Type::OBJ, "", "",
@@ -266,6 +267,10 @@ static RPCMethod loadwallet()
     bilingual_str error;
     std::vector<bilingual_str> warnings;
     std::optional<bool> load_on_start = request.params[1].isNull() ? std::nullopt : std::optional<bool>(request.params[1].get_bool());
+    if (!request.params[2].isNull()) {
+        options.unlock_passphrase.reserve(100);
+        options.unlock_passphrase = std::string_view{request.params[2].get_str()};
+    }
 
     {
         LOCK(context.wallets_mutex);

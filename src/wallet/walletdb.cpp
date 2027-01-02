@@ -62,6 +62,7 @@ const std::string WALLETDESCRIPTORLHCACHE{"walletdescriptorlhcache"};
 const std::string WALLETDESCRIPTORPQCACHE{"walletdescriptorpqcache"};
 const std::string WALLETDESCRIPTORCKEY{"walletdescriptorckey"};
 const std::string WALLETDESCRIPTORKEY{"walletdescriptorkey"};
+const std::string WALLETDESCRIPTORSEALED{"walletdescriptorsealed"};
 const std::string WATCHMETA{"watchmeta"};
 const std::string WATCHS{"watchs"};
 const std::unordered_set<std::string> LEGACY_TYPES{CRYPTED_KEY, CSCRIPT, DEFAULTKEY, HDCHAIN, KEYMETA, KEY, OLD_KEY, POOL, WATCHMETA, WATCHS};
@@ -254,6 +255,16 @@ bool WalletBatch::WriteCryptedDescriptorKey(const uint256& desc_id, const CPubKe
 bool WalletBatch::WriteDescriptor(const uint256& desc_id, const WalletDescriptor& descriptor)
 {
     return WriteIC(make_pair(DBKeys::WALLETDESCRIPTOR, desc_id), descriptor);
+}
+
+bool WalletBatch::WriteSealedDescriptor(const uint256& desc_id, const uint256& iv, const std::vector<unsigned char>& sealed)
+{
+    return WriteIC(make_pair(DBKeys::WALLETDESCRIPTORSEALED, desc_id), std::make_pair(iv, sealed));
+}
+
+bool WalletBatch::EraseCryptedDescriptorKey(const uint256& desc_id, const CPubKey& pubkey)
+{
+    return EraseIC(std::make_pair(DBKeys::WALLETDESCRIPTORCKEY, std::make_pair(desc_id, pubkey)));
 }
 
 bool WalletBatch::WriteDescriptorDerivedCache(const CExtPubKey& xpub, const uint256& desc_id, uint32_t key_exp_index, uint32_t der_index)
@@ -947,8 +958,32 @@ static DBErrors LoadDescriptorWalletRecords(CWallet* pwallet, DatabaseBatch& bat
         result = std::max(result, ckey_res.m_result);
         num_ckeys = ckey_res.m_records;
 
+        // AURA: the sealed (encrypted) full descriptor and keys of an encrypted wallet
+        std::optional<std::pair<uint256, std::vector<unsigned char>>> sealed;
+        prefix = PrefixStream(DBKeys::WALLETDESCRIPTORSEALED, id);
+        LoadResult sealed_res = LoadRecords(pwallet, batch, DBKeys::WALLETDESCRIPTORSEALED, prefix,
+            [&id, &sealed] (CWallet* pwallet, DataStream& key, DataStream& value, std::string& err) {
+            uint256 desc_id;
+            key >> desc_id;
+            assert(desc_id == id);
+            std::pair<uint256, std::vector<unsigned char>> blob;
+            value >> blob;
+            sealed = std::move(blob);
+            return DBErrors::LOAD_OK;
+        });
+        result = std::max(result, sealed_res.m_result);
+        if (sealed && (!keys.empty() || !ckeys.empty())) {
+            strErr = "Error reading wallet database: a sealed descriptor also has plain key records";
+            return DBErrors::CORRUPT;
+        }
+
         try {
             pwallet->LoadDescriptorScriptPubKeyMan(id, *desc, keys, ckeys);
+            if (sealed) {
+                auto* spkm{dynamic_cast<DescriptorScriptPubKeyMan*>(pwallet->GetScriptPubKeyMan(id))};
+                if (!spkm) throw std::runtime_error("Error reading wallet database: sealed descriptor not loaded");
+                spkm->LoadSealed(sealed->first, std::move(sealed->second));
+            }
         } catch (std::runtime_error& e) {
             strErr = e.what();
             return DBErrors::CORRUPT;

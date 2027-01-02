@@ -302,6 +302,10 @@ void SQLiteDatabase::Open(int additional_flags)
     // Enable fullfsync for the platforms that use it
     SetPragma(m_db, "fullfsync", "true", "Failed to enable fullfsync");
 
+    // AURA: overwrite deleted records, so replaced wallet records (such as a master public key
+    // before sealing) do not stay readable in the file's free space.
+    SetPragma(m_db, "secure_delete", "true", "Failed to enable secure delete");
+
     if (m_use_unsafe_sync) {
         // Use normal synchronous mode for the journal
         LogWarning("SQLite is configured to not wait for data to be flushed to disk. Data loss and corruption may occur.");

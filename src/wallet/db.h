@@ -175,6 +175,7 @@ struct DatabaseOptions {
     std::optional<DatabaseFormat> require_format;
     uint64_t create_flags = 0;
     SecureString create_passphrase;
+    SecureString unlock_passphrase; //!< AURA: unlock an encrypted wallet while it loads, so its catch-up scan can prepare new addresses
 
     // Specialized options. Not every option is supported by every backend.
     bool verify = true;             //!< Check data integrity on load.

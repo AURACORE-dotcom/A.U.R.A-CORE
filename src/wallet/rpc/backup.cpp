@@ -400,6 +400,7 @@ RPCMethod restorewallet()
             {"wallet_name", RPCArg::Type::STR, RPCArg::Optional::NO, "The name that will be applied to the restored wallet"},
             {"backup_file", RPCArg::Type::STR, RPCArg::Optional::NO, "The backup file that will be used to restore the wallet."},
             {"load_on_startup", RPCArg::Type::BOOL, RPCArg::Optional::OMITTED, "Save wallet name to persistent settings and load on startup. True to add wallet to startup list, false to remove, null to leave unchanged."},
+            {"passphrase", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "The passphrase of an encrypted backup. Recommended: quantum-safe addresses can only be prepared with the private keys, so without it the scan finds only payments to addresses the backup had already prepared. The wallet is locked again when the scan ends."},
         },
         RPCResult{
             RPCResult::Type::OBJ, "", "",
@@ -416,6 +417,7 @@ RPCMethod restorewallet()
             + HelpExampleRpc("restorewallet", R"("testwallet", "home\\backups\\backup-file.bak")")
             + HelpExampleCliNamed("restorewallet", {{"wallet_name", "testwallet"}, {"backup_file", "home\\backups\\backup-file.bak"}, {"load_on_startup", true}})
             + HelpExampleRpcNamed("restorewallet", {{"wallet_name", "testwallet"}, {"backup_file", "home\\backups\\backup-file.bak"}, {"load_on_startup", true}})
+            + HelpExampleCliNamed("restorewallet", {{"wallet_name", "testwallet"}, {"backup_file", "home\\backups\\backup-file.bak"}, {"passphrase", "my pass phrase"}})
         },
         [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
 {
@@ -432,7 +434,13 @@ RPCMethod restorewallet()
     bilingual_str error;
     std::vector<bilingual_str> warnings;
 
-    const std::shared_ptr<CWallet> wallet = RestoreWallet(context, backup_file, wallet_name, load_on_start, status, error, warnings);
+    SecureString passphrase;
+    if (!request.params[3].isNull()) {
+        passphrase.reserve(100);
+        passphrase = std::string_view{request.params[3].get_str()};
+    }
+
+    const std::shared_ptr<CWallet> wallet = RestoreWallet(context, backup_file, wallet_name, load_on_start, status, error, warnings, /*load_after_restore=*/true, /*allow_unnamed=*/false, passphrase);
 
     HandleWalletError(wallet, status, error);
 

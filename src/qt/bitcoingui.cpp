@@ -460,12 +460,24 @@ void BitcoinGUI::createActions()
                 return;
             }
 
+            // AURA: quantum-safe addresses can only be prepared with the private keys, so an encrypted
+            // backup scanned while locked misses payments to addresses it had not prepared yet.
+            bool passphrase_ok;
+            QString passphrase = QInputDialog::getText(this, title,
+                tr("Passphrase of this backup, if it is encrypted (recommended, so no payment is missed).\nLeave empty if the backup is not encrypted."),
+                QLineEdit::Password, "", &passphrase_ok);
+            if (!passphrase_ok) return;
+            SecureString secure_passphrase;
+            secure_passphrase.reserve(MAX_PASSPHRASE_SIZE);
+            secure_passphrase.assign(passphrase.toStdString());
+            passphrase.fill(QChar{' '});
+
             auto activity = new RestoreWalletActivity(m_wallet_controller, this);
             connect(activity, &RestoreWalletActivity::restored, this, &BitcoinGUI::setCurrentWallet, Qt::QueuedConnection);
             connect(activity, &RestoreWalletActivity::restored, rpcConsole, &RPCConsole::setCurrentWallet, Qt::QueuedConnection);
 
             auto backup_file_path = fs::PathFromString(backup_file.toStdString());
-            activity->restore(backup_file_path, wallet_name.toStdString());
+            activity->restore(backup_file_path, wallet_name.toStdString(), secure_passphrase);
         });
         connect(m_close_wallet_action, &QAction::triggered, [this] {
             m_wallet_controller->closeWallet(walletFrame->currentWalletModel(), this);

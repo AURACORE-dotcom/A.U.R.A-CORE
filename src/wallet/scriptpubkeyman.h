@@ -286,6 +286,23 @@ private:
     //! keeps track of whether Unlock has run a thorough check before
     bool m_decryption_thoroughly_checked = false;
 
+    /** AURA: sealed storage for encrypted wallets (see SealWithDB).
+     *
+     * A plain master public key would let a future quantum computer rebuild the master private key
+     * and from it every quantum-safe key, so an encrypted wallet keeps on disk only the descriptor
+     * from its last hardened step on (as listdescriptors shows it) and encrypts the full descriptor
+     * together with the key records. Addresses and keys do not change.
+     */
+    bool m_sealed_on_disk GUARDED_BY(cs_desc_man){false};     //!< the disk holds the sealed form
+    bool m_seal_dirty GUARDED_BY(cs_desc_man){false};         //!< keys were added since sealing: seal again
+    bool m_seal_skipped GUARDED_BY(cs_desc_man){false};       //!< sealing would not hide anything (no hardened step)
+    std::shared_ptr<const Descriptor> m_disk_descriptor GUARDED_BY(cs_desc_man); //!< the descriptor without its master key
+    //! The sealed record, until the wallet is first unlocked (iv, ciphertext)
+    std::optional<std::pair<uint256, std::vector<unsigned char>>> m_sealed_pending GUARDED_BY(cs_desc_man);
+
+    //! The WalletDescriptor to write to disk: the form without the master key once sealed.
+    WalletDescriptor DiskDescriptor() const EXCLUSIVE_LOCKS_REQUIRED(cs_desc_man);
+
     //! Number of pre-generated keys/scripts (part of the look-ahead process, used to detect payments)
     int64_t m_keypool_size GUARDED_BY(cs_desc_man){DEFAULT_KEYPOOL_SIZE};
 
@@ -406,6 +423,20 @@ public:
     [[nodiscard]] bool GetDescriptorString(std::string& out, bool priv) const;
 
     void UpgradeDescriptorCache();
+
+    //! AURA: sealed storage (see m_sealed_on_disk)
+    enum class SealResult { SKIPPED, SEALED, FAILED };
+    //! Load the sealed record read from disk; the descriptor loaded is the form without the master key.
+    void LoadSealed(const uint256& iv, std::vector<unsigned char> sealed);
+    //! Whether this descriptor has private keys that are not (or no longer fully) sealed on disk.
+    bool NeedsSealing() const;
+    /** Write the sealed record (the full descriptor and the encrypted key records, encrypted with the
+     *  wallet's encryption key), replace the descriptor record with the form without the master key
+     *  and erase the plain key records. Nothing is written when it returns SKIPPED. */
+    SealResult SealWithDB(WalletBatch& batch, const CKeyingMaterial& master_key);
+    //! Decrypt the sealed record with the wallet's encryption key and restore the full descriptor and keys.
+    bool Unseal(const CKeyingMaterial& master_key);
+    bool IsSealedOnDisk() const;
 };
 
 /** struct containing information needed for migrating legacy wallets to descriptor wallets */

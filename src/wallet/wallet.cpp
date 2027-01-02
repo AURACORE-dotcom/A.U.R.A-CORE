@@ -247,7 +247,7 @@ std::shared_ptr<CWallet> LoadWalletInternal(WalletContext& context, const std::s
         }
 
         context.chain->initMessage(_("Loading wallet…"));
-        std::shared_ptr<CWallet> wallet = CWallet::LoadExisting(context, name, std::move(database), error, warnings);
+        std::shared_ptr<CWallet> wallet = CWallet::LoadExisting(context, name, std::move(database), error, warnings, options.unlock_passphrase);
         if (!wallet) {
             error = Untranslated("Wallet loading failed.") + Untranslated(" ") + error;
             status = DatabaseStatus::FAILED_LOAD;
@@ -355,7 +355,7 @@ std::shared_ptr<CWallet> CreateWallet(WalletContext& context, const std::string&
 
 // Re-creates wallet from the backup file by renaming and moving it into the wallet's directory.
 // If 'load_after_restore=true', the wallet object will be fully initialized and appended to the context.
-std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& backup_file, const std::string& wallet_name, std::optional<bool> load_on_start, DatabaseStatus& status, bilingual_str& error, std::vector<bilingual_str>& warnings, bool load_after_restore, bool allow_unnamed)
+std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& backup_file, const std::string& wallet_name, std::optional<bool> load_on_start, DatabaseStatus& status, bilingual_str& error, std::vector<bilingual_str>& warnings, bool load_after_restore, bool allow_unnamed, const SecureString& unlock_passphrase)
 {
     // Error if the wallet name is empty and allow_unnamed == false
     // allow_unnamed == true is only used by migration to migrate an unnamed wallet
@@ -368,6 +368,7 @@ std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& b
     DatabaseOptions options;
     ReadDatabaseArgs(*context.args, options);
     options.require_existing = true;
+    options.unlock_passphrase = unlock_passphrase;
 
     const fs::path wallet_path = fsbridge::AbsPathJoin(GetWalletDir(), fs::u8path(wallet_name));
     auto wallet_file = wallet_path / "wallet.dat";
@@ -572,6 +573,13 @@ util::Expected<void, WalletError> CWallet::Unlock(const SecureString& strWalletP
             if (Unlock(plain_master_key)) {
                 // Now that we've unlocked, upgrade the descriptor cache
                 UpgradeDescriptorCache();
+
+                // AURA: seal descriptors written by older versions (plain master public key), then
+                // rewrite the file so no copy of the old records stays in its free space.
+                if (SealDescriptors()) {
+                    WalletLogPrintf("Sealed the wallet's master public keys");
+                    if (!GetDatabase().Rewrite()) WalletLogPrintf("Warning: could not rewrite the wallet file after sealing");
+                }
 
                 if (!m_last_decrypted_features || *m_last_decrypted_features != WALLET_CLIENT_FEATURES) {
                     // Write the current wallet client features to LAST_DECRYPTED_FEATURES.
@@ -2900,6 +2908,7 @@ bool CWallet::LoadWalletArgs(std::shared_ptr<CWallet> wallet, const WalletContex
     }
 
     wallet->m_keypool_size = std::max(args.GetIntArg("-keypool", DEFAULT_KEYPOOL_SIZE), int64_t{1});
+    wallet->m_seal_descriptors = args.GetBoolArg("-walletsealdescriptors", true);
     wallet->m_notify_tx_changed_script = args.GetArg("-walletnotify", "");
     wallet->SetBroadcastTransactions(args.GetBoolArg("-walletbroadcast", DEFAULT_WALLETBROADCAST));
 
@@ -2975,7 +2984,7 @@ std::shared_ptr<CWallet> CWallet::CreateNew(WalletContext& context, const std::s
     return walletInstance;
 }
 
-std::shared_ptr<CWallet> CWallet::LoadExisting(WalletContext& context, const std::string& name, std::unique_ptr<WalletDatabase> database, bilingual_str& error, std::vector<bilingual_str>& warnings)
+std::shared_ptr<CWallet> CWallet::LoadExisting(WalletContext& context, const std::string& name, std::unique_ptr<WalletDatabase> database, bilingual_str& error, std::vector<bilingual_str>& warnings, const SecureString& unlock_passphrase)
 {
     interfaces::Chain* chain = context.chain;
     const std::string& walletFile = database->Filename();
@@ -3023,12 +3032,40 @@ std::shared_ptr<CWallet> CWallet::LoadExisting(WalletContext& context, const std
 
     walletInstance->WalletLogPrintf("Wallet completed loading in %15dms", Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
 
+    // AURA: with the passphrase, scan unlocked: quantum-safe addresses need the private keys to be
+    // prepared, so a locked wallet only finds payments to the addresses it had already prepared.
+    bool unlocked_for_scan{false};
+    if (!unlock_passphrase.empty()) {
+        if (!walletInstance->HasEncryptionKeys()) {
+            warnings.push_back(_("The wallet is not encrypted, so the passphrase was not needed."));
+        } else if (!walletInstance->Unlock(unlock_passphrase)) {
+            error = _("Error: The wallet passphrase entered was incorrect.");
+            return nullptr;
+        } else {
+            unlocked_for_scan = true;
+        }
+    }
+
     // Try to top up keypool. No-op if the wallet is locked.
     walletInstance->TopUpKeyPool();
 
     if (chain && !AttachChain(walletInstance, *chain, rescan_required, error, warnings)) {
         walletInstance->DisconnectChainNotifications();
         return nullptr;
+    }
+    if (unlocked_for_scan) walletInstance->Lock();
+
+    // AURA: tell the user when a locked wallet could not look far enough ahead for payments.
+    if (walletInstance->IsLocked()) {
+        for (auto* spkm : walletInstance->GetActiveScriptPubKeyMans()) {
+            if (spkm->HavePrivateKeys() && spkm->GetKeyPoolSize() < walletInstance->m_keypool_size / 2) {
+                warnings.push_back(strprintf(_("Wallet {%s} is locked, so it could only look %u addresses ahead for payments. "
+                                               "Payments to newer addresses may be missing from the balance. "
+                                               "Unlock the wallet and run rescanblockchain, or load it with its passphrase."),
+                                             walletFile, spkm->GetKeyPoolSize()));
+                break;
+            }
+        }
     }
 
     WITH_LOCK(walletInstance->cs_wallet, walletInstance->LogStats());
@@ -3234,6 +3271,7 @@ bool CWallet::Lock()
     {
         LOCK2(m_relock_mutex, cs_wallet);
         if (!vMasterKey.empty()) {
+            SealDescriptors(); // AURA: seal anything added while unlocked
             memory_cleanse(vMasterKey.data(), vMasterKey.size() * sizeof(decltype(vMasterKey)::value_type));
             vMasterKey.clear();
         }
@@ -3247,6 +3285,12 @@ bool CWallet::Unlock(const CKeyingMaterial& vMasterKeyIn)
 {
     {
         LOCK(cs_wallet);
+        // AURA: restore sealed descriptors first; a wrong key cannot decrypt them.
+        for (const auto& spk_man_pair : m_spk_managers) {
+            if (auto* desc_spkm{dynamic_cast<DescriptorScriptPubKeyMan*>(spk_man_pair.second.get())}) {
+                if (!desc_spkm->Unseal(vMasterKeyIn)) return false;
+            }
+        }
         for (const auto& spk_man_pair : m_spk_managers) {
             if (!spk_man_pair.second->CheckDecryptionKey(vMasterKeyIn)) {
                 return false;
@@ -3416,6 +3460,14 @@ DescriptorScriptPubKeyMan& CWallet::SetupDescriptorScriptPubKeyMan(WalletBatch& 
     }
     auto spk_manager = DescriptorScriptPubKeyMan::GenerateNewSingleSig(*this, batch, m_keypool_size, master_key, output_type, internal);
     DescriptorScriptPubKeyMan* out = spk_manager.get();
+    // AURA: an encrypted wallet never keeps a plain master public key
+    if (m_seal_descriptors && HasEncryptionKeys()) {
+        const auto sealed{out->SealWithDB(batch, vMasterKey)};
+        if (sealed == DescriptorScriptPubKeyMan::SealResult::FAILED) {
+            throw std::runtime_error(std::string(__func__) + ": sealing the new descriptor failed");
+        }
+        if (sealed == DescriptorScriptPubKeyMan::SealResult::SEALED) SetWalletFlagWithDB(batch, WALLET_FLAG_SEALED_DESCRIPTORS);
+    }
     uint256 id = spk_manager->GetID();
     AddScriptPubKeyMan(id, std::move(spk_manager));
     AddActiveScriptPubKeyManWithDb(batch, id, output_type, internal);
@@ -3646,6 +3698,9 @@ util::Result<std::reference_wrapper<DescriptorScriptPubKeyMan>> CWallet::AddWall
     // Save the descriptor to DB
     spk_man->WriteDescriptor();
 
+    // AURA: seal the imported descriptor's master public key in an encrypted wallet
+    SealDescriptors();
+
     // Break balance caches so that outputs that are now IsMine in already known txs will be included in the balance
     MarkDirty();
 
@@ -3848,4 +3903,31 @@ void CWallet::SetLastDecryptedFeatures(uint64_t features)
     AssertLockHeld(cs_wallet);
     m_last_decrypted_features = features;
 }
+bool CWallet::SealDescriptors()
+{
+    AssertLockHeld(cs_wallet);
+    if (!m_seal_descriptors || !HasEncryptionKeys() || vMasterKey.empty()) return false;
+    std::vector<DescriptorScriptPubKeyMan*> todo;
+    for (auto* spkm : GetAllScriptPubKeyMans()) {
+        auto* desc_spkm{dynamic_cast<DescriptorScriptPubKeyMan*>(spkm)};
+        if (desc_spkm && desc_spkm->NeedsSealing()) todo.push_back(desc_spkm);
+    }
+    if (todo.empty()) return false;
+    bool any{false};
+    const bool ok{RunWithinTxn(GetDatabase(), /*process_desc=*/"seal wallet descriptors", [&](WalletBatch& batch) {
+        for (auto* desc_spkm : todo) {
+            const auto res{desc_spkm->SealWithDB(batch, vMasterKey)};
+            if (res == DescriptorScriptPubKeyMan::SealResult::FAILED) return false;
+            any |= res == DescriptorScriptPubKeyMan::SealResult::SEALED;
+        }
+        if (any && !IsWalletFlagSet(WALLET_FLAG_SEALED_DESCRIPTORS)) SetWalletFlagWithDB(batch, WALLET_FLAG_SEALED_DESCRIPTORS);
+        return true;
+    })};
+    if (!ok) {
+        WalletLogPrintf("Warning: sealing the wallet's descriptors failed; they stay as they were");
+        return false;
+    }
+    return any;
+}
+
 } // namespace wallet

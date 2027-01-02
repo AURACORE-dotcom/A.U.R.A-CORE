@@ -9,6 +9,7 @@
 #include <key_io.h>
 #include <node/types.h>
 #include <outputtype.h>
+#include <random.h>
 #include <script/descriptor.h>
 #include <script/script.h>
 #include <script/sign.h>
@@ -957,7 +958,7 @@ util::Result<CTxDestination> DescriptorScriptPubKeyMan::GetNewDestination(const 
             return util::Error{_("Error: Cannot extract destination from the generated scriptpubkey")}; // shouldn't happen
         }
         IncIndex();
-        WalletBatch(m_storage.GetDatabase()).WriteDescriptor(GetID(), m_wallet_descriptor);
+        WalletBatch(m_storage.GetDatabase()).WriteDescriptor(GetID(), DiskDescriptor());
         return dest;
     }
 }
@@ -1048,7 +1049,7 @@ void DescriptorScriptPubKeyMan::ReturnDestination(int64_t index, bool internal, 
     if (m_wallet_descriptor.GetNext() - 1 == index) {
         DecIndex();
     }
-    WalletBatch(m_storage.GetDatabase()).WriteDescriptor(GetID(), m_wallet_descriptor);
+    WalletBatch(m_storage.GetDatabase()).WriteDescriptor(GetID(), DiskDescriptor());
 }
 
 std::map<CKeyID, CKey> DescriptorScriptPubKeyMan::GetKeys() const
@@ -1168,7 +1169,7 @@ bool DescriptorScriptPubKeyMan::TopUpWithDB(WalletBatch& batch, unsigned int siz
         m_max_cached_index++;
     }
     SetRangeEnd(new_range_end);
-    batch.WriteDescriptor(GetID(), m_wallet_descriptor);
+    batch.WriteDescriptor(GetID(), DiskDescriptor());
 
     // By this point, the cache size should be the size of the entire range
     assert(m_wallet_descriptor.GetEnd() - 1 == m_max_cached_index);
@@ -1233,6 +1234,7 @@ bool DescriptorScriptPubKeyMan::AddDescriptorKeyWithDB(WalletBatch& batch, const
             return false;
         }
         m_map_crypted_keys[pubkey.GetID()] = make_pair(pubkey, std::move(crypted_secret));
+        if (m_sealed_on_disk) m_seal_dirty = true; // AURA: this key record is plain until sealed again
     } else {
         if (!batch.WriteDescriptorKey(GetID(), pubkey, key.GetPrivKey())) {
             return false;
@@ -1261,13 +1263,13 @@ bool DescriptorScriptPubKeyMan::CanGetAddresses(bool internal) const
 bool DescriptorScriptPubKeyMan::HavePrivateKeys() const
 {
     LOCK(cs_desc_man);
-    return m_map_keys.size() > 0 || m_map_crypted_keys.size() > 0;
+    return m_map_keys.size() > 0 || m_map_crypted_keys.size() > 0 || m_sealed_pending.has_value();
 }
 
 bool DescriptorScriptPubKeyMan::HaveCryptedKeys() const
 {
     LOCK(cs_desc_man);
-    return !m_map_crypted_keys.empty();
+    return !m_map_crypted_keys.empty() || m_sealed_pending.has_value();
 }
 
 unsigned int DescriptorScriptPubKeyMan::GetKeyPoolSize() const
@@ -1550,7 +1552,7 @@ void DescriptorScriptPubKeyMan::WriteDescriptor()
 {
     LOCK(cs_desc_man);
     WalletBatch batch(m_storage.GetDatabase());
-    if (!batch.WriteDescriptor(GetID(), m_wallet_descriptor)) {
+    if (!batch.WriteDescriptor(GetID(), DiskDescriptor())) {
         throw std::runtime_error(std::string(__func__) + ": writing descriptor failed");
     }
 }
@@ -1688,4 +1690,170 @@ bool DescriptorScriptPubKeyMan::CanUpdateToWalletDescriptor(const WalletDescript
 
     return true;
 }
+// AURA: sealed storage for encrypted wallets (see m_sealed_on_disk in scriptpubkeyman.h)
+static constexpr uint8_t SEALED_DESCRIPTOR_VERSION{1};
+using SealedKeyEntries = std::vector<std::pair<CPubKey, std::vector<unsigned char>>>;
+
+WalletDescriptor DescriptorScriptPubKeyMan::DiskDescriptor() const
+{
+    AssertLockHeld(cs_desc_man);
+    if (!m_sealed_on_disk || !m_disk_descriptor) return m_wallet_descriptor;
+    WalletDescriptor disk{m_disk_descriptor, m_wallet_descriptor.creation_time, m_wallet_descriptor.GetStart(), m_wallet_descriptor.GetEnd(), m_wallet_descriptor.GetNext()};
+    disk.cache = m_wallet_descriptor.cache;
+    return disk;
+}
+
+void DescriptorScriptPubKeyMan::LoadSealed(const uint256& iv, std::vector<unsigned char> sealed)
+{
+    LOCK(cs_desc_man);
+    if (!m_map_keys.empty()) throw std::runtime_error("Error: a sealed wallet descriptor also has unencrypted keys");
+    m_sealed_pending.emplace(iv, std::move(sealed));
+    m_sealed_on_disk = true;
+    m_disk_descriptor = m_wallet_descriptor.descriptor;
+    // Key records written after sealing (and not sealed again before the wallet closed) are kept and sealed again on unlock.
+    m_seal_dirty = !m_map_crypted_keys.empty();
+}
+
+bool DescriptorScriptPubKeyMan::IsSealedOnDisk() const
+{
+    LOCK(cs_desc_man);
+    return m_sealed_on_disk;
+}
+
+bool DescriptorScriptPubKeyMan::NeedsSealing() const
+{
+    LOCK(cs_desc_man);
+    if (m_sealed_pending || m_seal_skipped || !m_map_keys.empty() || m_map_crypted_keys.empty()) return false;
+    return !m_sealed_on_disk || m_seal_dirty;
+}
+
+DescriptorScriptPubKeyMan::SealResult DescriptorScriptPubKeyMan::SealWithDB(WalletBatch& batch, const CKeyingMaterial& master_key)
+{
+    LOCK(cs_desc_man);
+    if (m_sealed_pending || !m_map_keys.empty() || m_map_crypted_keys.empty()) return SealResult::SKIPPED;
+
+    // 1. The form without the master key: from the last hardened step on, with the key origin.
+    std::shared_ptr<const Descriptor> disk_desc{m_disk_descriptor};
+    if (!m_sealed_on_disk || !disk_desc) {
+        std::string normalized;
+        if (!m_wallet_descriptor.descriptor->ToNormalizedString(FlatSigningProvider{}, normalized, &m_wallet_descriptor.cache)) {
+            return SealResult::SKIPPED; // no cached last hardened key yet: try again after the cache upgrade
+        }
+        FlatSigningProvider dummy;
+        std::string error;
+        auto descs{Parse(normalized, dummy, error, /*require_checksum=*/true)};
+        if (descs.size() != 1) return SealResult::SKIPPED;
+        disk_desc = std::move(descs.at(0));
+
+        // Nothing to hide when a root key is still in the short form (a path without hardened steps).
+        std::set<CPubKey> full_keys, disk_keys;
+        std::set<CExtPubKey> full_xkeys, disk_xkeys;
+        m_wallet_descriptor.descriptor->GetPubKeys(full_keys, full_xkeys);
+        disk_desc->GetPubKeys(disk_keys, disk_xkeys);
+        bool exposed{false};
+        for (const auto& k : full_keys) exposed |= disk_keys.contains(k);
+        for (const auto& xk : full_xkeys) {
+            for (const auto& dk : disk_xkeys) exposed |= dk.pubkey == xk.pubkey;
+            for (const auto& dk : disk_keys) exposed |= dk == xk.pubkey;
+        }
+        if (exposed) {
+            m_seal_skipped = true;
+            return SealResult::SKIPPED;
+        }
+
+        // The short form must give exactly the scripts the wallet watches, from the cache.
+        for (int32_t i = m_wallet_descriptor.GetStart(); i < m_wallet_descriptor.GetEnd(); ++i) {
+            std::vector<CScript> full_scripts, disk_scripts;
+            FlatSigningProvider out_full, out_disk;
+            if (!m_wallet_descriptor.descriptor->ExpandFromCache(i, m_wallet_descriptor.cache, full_scripts, out_full) ||
+                !disk_desc->ExpandFromCache(i, m_wallet_descriptor.cache, disk_scripts, out_disk) ||
+                full_scripts != disk_scripts) {
+                WalletLogPrintf("%s: the short form of descriptor %s does not match at index %d; not sealed", __func__, GetID().ToString(), i);
+                m_seal_skipped = true;
+                return SealResult::SKIPPED;
+            }
+        }
+    }
+
+    // 2. Encrypt the full descriptor together with the encrypted key records.
+    SealedKeyEntries entries;
+    for (const auto& [_, entry] : m_map_crypted_keys) entries.push_back(entry);
+    DataStream plain_stream{};
+    plain_stream << SEALED_DESCRIPTOR_VERSION << m_wallet_descriptor.descriptor->ToString() << entries;
+    CKeyingMaterial plain{UCharCast(plain_stream.data()), UCharCast(plain_stream.data()) + plain_stream.size()};
+    const uint256 iv{GetRandHash()};
+    std::vector<unsigned char> sealed;
+    if (!EncryptSecret(master_key, plain, iv, sealed)) return SealResult::FAILED;
+
+    // 3. Write the sealed record and the short descriptor; erase the plain key records. All or nothing.
+    WalletDescriptor disk{disk_desc, m_wallet_descriptor.creation_time, m_wallet_descriptor.GetStart(), m_wallet_descriptor.GetEnd(), m_wallet_descriptor.GetNext()};
+    const bool own_txn{!batch.HasActiveTxn()};
+    if (own_txn && !batch.TxnBegin()) return SealResult::FAILED;
+    bool ok{batch.WriteSealedDescriptor(GetID(), iv, sealed) && batch.WriteDescriptor(GetID(), disk)};
+    for (const auto& [pubkey, _] : entries) ok = ok && batch.EraseCryptedDescriptorKey(GetID(), pubkey);
+    if (!ok) {
+        if (own_txn) batch.TxnAbort();
+        return SealResult::FAILED;
+    }
+    auto apply{[this, disk_desc] {
+        LOCK(cs_desc_man);
+        m_sealed_on_disk = true;
+        m_seal_dirty = false;
+        m_disk_descriptor = disk_desc;
+    }};
+    if (own_txn) {
+        if (!batch.TxnCommit()) return SealResult::FAILED;
+        apply();
+    } else {
+        batch.RegisterTxnListener({.on_commit = apply, .on_abort = [] {}});
+    }
+    return SealResult::SEALED;
+}
+
+bool DescriptorScriptPubKeyMan::Unseal(const CKeyingMaterial& master_key)
+{
+    LOCK(cs_desc_man);
+    if (!m_sealed_pending) return true;
+
+    CKeyingMaterial plain;
+    if (!DecryptSecret(master_key, m_sealed_pending->second, m_sealed_pending->first, plain)) return false;
+    uint8_t version;
+    std::string full_str;
+    SealedKeyEntries entries;
+    try {
+        SpanReader reader{std::as_bytes(std::span{plain})};
+        reader >> version >> full_str >> entries;
+        if (!reader.empty()) return false;
+    } catch (const std::ios_base::failure&) {
+        return false;
+    }
+    if (version != SEALED_DESCRIPTOR_VERSION || entries.empty()) return false;
+
+    FlatSigningProvider dummy;
+    std::string error;
+    auto descs{Parse(full_str, dummy, error, /*require_checksum=*/true)};
+    if (descs.size() != 1) return false;
+    std::shared_ptr<const Descriptor> full_desc{std::move(descs.at(0))};
+
+    // It must be this descriptor: the same short form as the one on disk.
+    std::string normalized;
+    if (!full_desc->ToNormalizedString(FlatSigningProvider{}, normalized, &m_wallet_descriptor.cache) || normalized != m_disk_descriptor->ToString()) {
+        return false;
+    }
+
+    CryptedKeyMap keys;
+    for (auto& [pubkey, secret] : entries) {
+        if (!pubkey.IsValid()) return false;
+        keys[pubkey.GetID()] = std::make_pair(pubkey, std::move(secret));
+    }
+    for (const auto& [id, entry] : m_map_crypted_keys) keys.emplace(id, entry); // added after sealing
+
+    WalletDescriptor full{full_desc, m_wallet_descriptor.creation_time, m_wallet_descriptor.GetStart(), m_wallet_descriptor.GetEnd(), m_wallet_descriptor.GetNext()};
+    full.cache = m_wallet_descriptor.cache;
+    m_wallet_descriptor = std::move(full);
+    m_map_crypted_keys = std::move(keys);
+    m_sealed_pending.reset();
+    return true;
+}
+
 } // namespace wallet

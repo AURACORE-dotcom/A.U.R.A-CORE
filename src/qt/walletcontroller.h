@@ -169,7 +169,7 @@ class RestoreWalletActivity : public WalletControllerActivity
 public:
     RestoreWalletActivity(WalletController* wallet_controller, QWidget* parent_widget);
 
-    void restore(const fs::path& backup_file, const std::string& wallet_name);
+    void restore(const fs::path& backup_file, const std::string& wallet_name, const SecureString& passphrase = {});
 
 Q_SIGNALS:
     void restored(WalletModel* wallet_model);

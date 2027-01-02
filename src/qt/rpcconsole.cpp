@@ -77,7 +77,9 @@ const QStringList historyFilter = QStringList()
     << "addhdkey"
     << "createwallet"
     << "createwalletdescriptor"
+    << "loadwallet" // AURA: can carry a passphrase
     << "migratewallet"
+    << "restorewallet" // AURA: can carry a passphrase
     << "signmessagewithprivkey"
     << "signrawtransactionwithkey"
     << "walletpassphrase"

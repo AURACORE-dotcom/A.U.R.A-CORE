@@ -55,6 +55,12 @@ enum WalletFlags : uint64_t {
 
     //! Indicates that the wallet needs an external signer
     WALLET_FLAG_EXTERNAL_SIGNER = (1ULL << 35),
+
+    //! AURA: the master public keys of this encrypted wallet's descriptors are stored encrypted
+    //! ("sealed"), because a future quantum computer could rebuild the wallet's quantum-safe keys
+    //! from a plain master public key. Mandatory, so older versions refuse to open the wallet
+    //! instead of loading it without its keys.
+    WALLET_FLAG_SEALED_DESCRIPTORS = (1ULL << 36),
 };
 
 // Version numbers for the wallet client that opens a wallet
@@ -109,7 +115,7 @@ private:
     uint256 GetCanonicalHash() const;
 
 public:
-    const std::shared_ptr<const Descriptor> descriptor;
+    std::shared_ptr<const Descriptor> descriptor; // AURA: not const, so a sealed descriptor can be swapped for its full form on unlock
     uint64_t creation_time = 0;
     DescriptorCache cache;
 
@@ -166,7 +172,7 @@ public:
     }
 
     WalletDescriptor() = delete;
-    WalletDescriptor(std::shared_ptr<Descriptor> descriptor, uint64_t creation_time, int32_t range_start, int32_t range_end, int32_t next_index)
+    WalletDescriptor(std::shared_ptr<const Descriptor> descriptor, uint64_t creation_time, int32_t range_start, int32_t range_end, int32_t next_index)
     : range_start(descriptor->IsRange() ? range_start : 0),
       next_index(next_index),
       range_end(descriptor->IsRange() ? range_end : 1),

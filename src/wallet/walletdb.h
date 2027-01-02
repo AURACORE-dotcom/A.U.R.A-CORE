@@ -86,6 +86,7 @@ extern const std::string WTX_VARIANT;
 extern const std::string VERSION;
 extern const std::string WALLETDESCRIPTOR;
 extern const std::string WALLETDESCRIPTORCKEY;
+extern const std::string WALLETDESCRIPTORSEALED;
 extern const std::string WALLETDESCRIPTORKEY;
 extern const std::string WATCHMETA;
 extern const std::string WATCHS;
@@ -257,6 +258,9 @@ public:
     bool WriteDescriptorKey(const uint256& desc_id, const CPubKey& pubkey, const CPrivKey& privkey);
     bool WriteCryptedDescriptorKey(const uint256& desc_id, const CPubKey& pubkey, const std::vector<unsigned char>& secret);
     bool WriteDescriptor(const uint256& desc_id, const WalletDescriptor& descriptor);
+    //! AURA: the encrypted full descriptor and keys of a sealed descriptor (see DescriptorScriptPubKeyMan::SealWithDB)
+    bool WriteSealedDescriptor(const uint256& desc_id, const uint256& iv, const std::vector<unsigned char>& sealed);
+    bool EraseCryptedDescriptorKey(const uint256& desc_id, const CPubKey& pubkey);
     bool WriteDescriptorDerivedCache(const CExtPubKey& xpub, const uint256& desc_id, uint32_t key_exp_index, uint32_t der_index);
     bool WriteDescriptorParentCache(const CExtPubKey& xpub, const uint256& desc_id, uint32_t key_exp_index);
     bool WriteDescriptorLastHardenedCache(const CExtPubKey& xpub, const uint256& desc_id, uint32_t key_exp_index);

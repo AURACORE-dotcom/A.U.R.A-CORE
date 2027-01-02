@@ -397,7 +397,7 @@ RestoreWalletActivity::RestoreWalletActivity(WalletController* wallet_controller
 {
 }
 
-void RestoreWalletActivity::restore(const fs::path& backup_file, const std::string& wallet_name)
+void RestoreWalletActivity::restore(const fs::path& backup_file, const std::string& wallet_name, const SecureString& passphrase)
 {
     QString name = QString::fromStdString(wallet_name);
 
@@ -408,8 +408,8 @@ void RestoreWalletActivity::restore(const fs::path& backup_file, const std::stri
             the user that wallets are currently being restored.*/
         tr("Restoring Wallet <b>%1</b>…").arg(name.toHtmlEscaped()));
 
-    QTimer::singleShot(0, worker(), [this, backup_file, wallet_name] {
-        auto wallet{node().walletLoader().restoreWallet(backup_file, wallet_name, m_warning_message, /*load_after_restore=*/true)};
+    QTimer::singleShot(0, worker(), [this, backup_file, wallet_name, passphrase] {
+        auto wallet{node().walletLoader().restoreWallet(backup_file, wallet_name, m_warning_message, /*load_after_restore=*/true, passphrase)};
 
         if (wallet) {
             m_wallet_model = m_wallet_controller->getOrCreateWallet(std::move(*wallet));
