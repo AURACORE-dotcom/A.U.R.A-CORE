@@ -33,7 +33,7 @@ jobs:
     runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # Homebrew no longer ships ready-made packages for Intel Macs, so Intel builds use the
       # depends system (Qt and the rest built from pinned sources) instead of brew.
       - name: Dependencies (Homebrew, Apple Silicon)
@@ -63,7 +63,7 @@ jobs:
         run: |
           cmake --build build --target deploy
           contrib/wallet/make-dmg.sh build "${GITHUB_SHA::8}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aura-wallet-macos
           path: |
@@ -83,9 +83,9 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends build-essential g++-mingw-w64-ucrt64 nsis cmake make curl bison python3 zip \
             git ca-certificates pkgconf bzip2 xz-utils patch file
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Cache depends
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             depends/built
@@ -102,7 +102,7 @@ jobs:
           cmake --build build -j "$(nproc)"
           cmake --build build --target deploy
           cd build && sha256sum aura-wallet-win64-setup.exe | tee aura-wallet-win64-setup.exe.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aura-wallet-windows
           path: |
@@ -132,9 +132,9 @@ jobs:
           update-alternatives --install /usr/bin/cc cc /usr/bin/gcc-12 100
           update-alternatives --install /usr/bin/c++ c++ /usr/bin/g++-12 100
           pip3 install "cmake>=3.25,<4"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Cache depends
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             depends/built
@@ -154,7 +154,7 @@ jobs:
         run: |
           mkdir -p smoke && tar -C smoke -xzf aura-wallet-*-x86_64-linux.tar.gz
           contrib/wallet/smoke-test.sh smoke/aura-wallet-*/bin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aura-wallet-linux
           path: |
@@ -173,11 +173,21 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write     # the next two let GitHub sign where each package came from
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true
+      # Check a download: gh attestation verify <file> -R AURACORE-dotcom/A.U.R.A-CORE
+      - name: Sign where the packages came from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/AURA-Wallet-*.dmg
+            dist/aura-wallet-win64-setup.exe
+            dist/aura-wallet-*-x86_64-linux.tar.gz
       - name: Upload packages and SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

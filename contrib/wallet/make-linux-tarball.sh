@@ -14,7 +14,8 @@ mkdir -p "$dest/bin" "$dest/share/applications" "$dest/share/icons/hicolor/256x2
 for exe in aura-qt aurad aura-cli aura-wallet aura-util aura-tx; do
     if [ -f "$build/bin/$exe" ]; then
         install -m 0755 "$build/bin/$exe" "$dest/bin/$exe"
-        strip "$dest/bin/$exe" 2>/dev/null || true
+        # The build ID depends on the build folder's name, so leave it out.
+        strip -R .note.gnu.build-id "$dest/bin/$exe" 2>/dev/null || true
     fi
 done
 install -m 0644 "$root/share/pixmaps/bitcoin256.png" "$dest/share/icons/hicolor/256x256/apps/aura-wallet.png"
@@ -61,6 +62,9 @@ Also included: aurad (node), aura-cli, aura-wallet, aura-util, aura-tx.
 Needs glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+, Fedora 36+) and the usual X11/Wayland desktop libraries.
 README
 
-tar -C "$stage" -czf "$name.tar.gz" "$name"
+# Same input, same file: fixed order, owner and times, so anyone can rebuild and compare the package.
+epoch=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || echo 0)}
+tar -C "$stage" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" --mode=u=rwX,go=rX \
+    -cf - "$name" | gzip -n9 > "$name.tar.gz"
 sha256sum "$name.tar.gz" | tee "$name.tar.gz.sha256"
 rm -rf "$stage"

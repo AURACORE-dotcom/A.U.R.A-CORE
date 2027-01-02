@@ -29,6 +29,11 @@ add_subdirectory(randomx EXCLUDE_FROM_ALL)
 set(BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS_SAVED})
 target_include_directories(randomx INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/randomx/src>)
 set_target_properties(randomx PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+# Keep the build folder's path out of the program, so the same source gives the same file anywhere.
+target_compile_options(randomx PRIVATE
+  $<$<COMPILE_LANG_AND_ID:C,GNU,Clang,AppleClang>:-ffile-prefix-map=${PROJECT_SOURCE_DIR}/src=.>
+  $<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:-ffile-prefix-map=${PROJECT_SOURCE_DIR}/src=.>
+)
 
 # mldsa-native v2.1.0 (pq-code-package, vendored in src/mldsa-native): ML-DSA-65
 # (FIPS 204), AURA's post-quantum signature scheme. Portable C build, deterministic
